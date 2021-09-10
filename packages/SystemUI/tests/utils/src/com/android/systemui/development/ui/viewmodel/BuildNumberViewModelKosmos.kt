@@ -18,12 +18,13 @@ package com.android.systemui.development.ui.viewmodel
 
 import com.android.systemui.development.domain.interactor.buildNumberInteractor
 import com.android.systemui.kosmos.Kosmos
+import com.android.systemui.qs.footer.domain.interactor.qsDataUsageInteractor
 
 val Kosmos.buildNumberViewModelFactory by
     Kosmos.Fixture {
         object : BuildNumberViewModel.Factory {
             override fun create(): BuildNumberViewModel {
-                return BuildNumberViewModel(buildNumberInteractor)
+                return BuildNumberViewModel(buildNumberInteractor, qsDataUsageInteractor)
             }
         }
     }
