@@ -16,8 +16,10 @@
 
 package com.android.systemui.development.ui.compose
 
+import android.text.format.Formatter
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CornerSize
@@ -25,16 +27,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.android.systemui.communal.ui.compose.extensions.detectLongPressGesture
 import com.android.systemui.development.ui.viewmodel.BuildNumberViewModel
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.qs.ui.compose.borderOnFocus
@@ -57,43 +61,77 @@ fun BuildNumber(
     modifier: Modifier,
     textColor: Color = MaterialTheme.colorScheme.onSurface,
 ) {
-    val buildNumber = viewModel.buildNumber
-
-    if (buildNumber != null) {
-        val haptics = LocalHapticFeedback.current
-        val copyToClipboardActionLabel = stringResource(id = R.string.copy_to_clipboard_a11y_action)
-
-        Text(
-            text = buildNumber.value,
-            style = MaterialTheme.typography.bodySmall,
-            modifier =
-                modifier
-                    .borderOnFocus(
-                        color = MaterialTheme.colorScheme.secondary,
-                        cornerSize = CornerSize(1.dp),
-                    )
-                    .focusable()
-                    .wrapContentWidth()
-                    // Using this instead of combinedClickable because this node should not support
-                    // single click
-                    .pointerInput(Unit) {
-                        detectLongPressGesture {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            viewModel.onBuildNumberLongPress()
-                        }
-                    }
-                    .semantics {
-                        onLongClick(copyToClipboardActionLabel) {
-                            viewModel.onBuildNumberLongPress()
-                            true
-                        }
-                    }
-                    .basicMarquee(iterations = 1, initialDelayMillis = 2000)
-                    .minimumInteractiveComponentSize(),
-            color = textColor,
-            maxLines = 1,
-        )
+    if (viewModel.showDataUsage) {
+        DataUsage(viewModel, modifier, textColor)
     } else {
         Spacer(modifier)
     }
+}
+
+@Composable
+private fun DataUsage(viewModel: BuildNumberViewModel, modifier: Modifier, textColor: Color) {
+    val usage = viewModel.dataUsage
+    if (usage == null) {
+        Spacer(modifier)
+        return
+    }
+
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val period = stringResource(if (usage.weekly) R.string.usage_data_weekly else R.string.usage_data)
+    val label =
+        usage.label
+            ?: stringResource(
+                if (usage.isWifi) R.string.usage_wifi_default_suffix
+                else R.string.usage_data_default_suffix
+            )
+    val text =
+        remember(usage.bytes, period, label) {
+            val size = Formatter.formatFileSize(context, usage.bytes, Formatter.FLAG_IEC_UNITS)
+            "$size $period ($label)"
+        }
+    val openSettingsLabel = stringResource(R.string.usage_data_open_settings_a11y_action)
+    val canCycle = usage.canCycleSubscription && !usage.isWifi
+
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        modifier =
+            modifier
+                .borderOnFocus(
+                    color = MaterialTheme.colorScheme.secondary,
+                    cornerSize = CornerSize(1.dp),
+                )
+                .focusable()
+                .wrapContentWidth()
+                .pointerInput(viewModel, canCycle) {
+                    detectTapGestures(
+                        onTap = { viewModel.onDataUsageClick() },
+                        onDoubleTap =
+                            if (canCycle) {
+                                { _ -> viewModel.onDataUsageDoubleClick() }
+                            } else {
+                                null
+                            },
+                        onLongPress = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.onDataUsageLongPress()
+                        },
+                    )
+                }
+                .semantics {
+                    onClick {
+                        viewModel.onDataUsageClick()
+                        true
+                    }
+                    onLongClick(openSettingsLabel) {
+                        viewModel.onDataUsageLongPress()
+                        true
+                    }
+                }
+                .basicMarquee(iterations = 1, initialDelayMillis = 2000)
+                .minimumInteractiveComponentSize(),
+        color = textColor,
+        maxLines = 1,
+    )
 }

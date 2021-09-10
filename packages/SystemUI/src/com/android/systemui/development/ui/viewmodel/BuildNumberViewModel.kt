@@ -20,6 +20,8 @@ import androidx.compose.runtime.getValue
 import com.android.systemui.development.domain.interactor.BuildNumberInteractor
 import com.android.systemui.development.shared.model.BuildNumber
 import com.android.systemui.lifecycle.HydratedActivatable
+import com.android.systemui.qs.footer.domain.interactor.QSDataUsageInteractor
+import com.android.systemui.qs.footer.domain.interactor.QSDataUsageModel
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.channels.Channel
@@ -30,14 +32,34 @@ import kotlinx.coroutines.launch
 /** View model for UI that (optionally) shows the build number and copies it on long press. */
 class BuildNumberViewModel
 @AssistedInject
-constructor(private val buildNumberInteractor: BuildNumberInteractor) : HydratedActivatable() {
+constructor(
+    private val buildNumberInteractor: BuildNumberInteractor,
+    private val dataUsageInteractor: QSDataUsageInteractor,
+) : HydratedActivatable(enableEnqueuedActivations = true) {
 
     private val copyRequests = Channel<Unit>()
 
     val buildNumber: BuildNumber? by buildNumberInteractor.buildNumber.hydratedStateOf()
 
+    val showDataUsage: Boolean by dataUsageInteractor.enabled.hydratedStateOf(false)
+
+    val dataUsage: QSDataUsageModel? by dataUsageInteractor.dataUsage.hydratedStateOf(null)
+
     fun onBuildNumberLongPress() {
         copyRequests.trySend(Unit)
+    }
+
+    fun onDataUsageClick() {
+        val weekly = dataUsage?.weekly ?: return
+        enqueueOnActivatedScope { dataUsageInteractor.setWeekly(!weekly) }
+    }
+
+    fun onDataUsageDoubleClick() {
+        dataUsage?.let { dataUsageInteractor.cycleSubscription(it.subId) }
+    }
+
+    fun onDataUsageLongPress() {
+        dataUsageInteractor.openDataUsageSettings()
     }
 
     override suspend fun onActivated() {
