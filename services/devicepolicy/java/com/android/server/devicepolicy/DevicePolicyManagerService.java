@@ -12688,6 +12688,13 @@ public class DevicePolicyManagerService extends IDevicePolicyManager.Stub
         Preconditions.checkCallAuthorization(canManageUsers(caller)
                 || hasCallingOrSelfPermission(permission.INTERACT_ACROSS_USERS));
 
+        synchronized (getLockObject()) {
+            if (mLogoutUserId == UserHandle.USER_NULL
+                    && !mInjector.userManagerIsHeadlessSystemUserMode()) {
+                setLogoutUserIdLocked(UserHandle.USER_SYSTEM);
+            }
+        }
+
         int currentUserId = getCurrentForegroundUserId();
         if (VERBOSE_LOG) {
             Slogf.v(LOG_TAG, "logout() called by uid %d; current user is %d", caller.getUid(),
