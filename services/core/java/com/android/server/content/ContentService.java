@@ -52,6 +52,7 @@ import android.content.SyncInfo;
 import android.content.SyncRequest;
 import android.content.SyncStatusInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.PackageManagerInternal;
 import android.content.pm.ProviderInfo;
 import android.database.IContentObserver;
 import android.net.Uri;
@@ -66,6 +67,7 @@ import android.os.RemoteException;
 import android.os.ResultReceiver;
 import android.os.ShellCallback;
 import android.os.UserHandle;
+import android.provider.Settings;
 import android.text.TextUtils;
 import android.text.format.DateUtils;
 import android.util.ArrayMap;
@@ -87,6 +89,8 @@ import com.android.internal.util.IndentingPrintWriter;
 import com.android.server.LocalServices;
 import com.android.server.SystemService;
 import com.android.server.pm.permission.LegacyPermissionManagerInternal;
+import com.android.server.pm.pkg.AndroidPackage;
+import com.android.server.pm.pkg.PackageStateInternal;
 
 import java.io.FileDescriptor;
 import java.io.PrintWriter;
@@ -594,18 +598,41 @@ public final class ContentService extends IContentService.Stub {
                 };
 
                 // Immediately dispatch notifications to foreground apps that
-                // are important to the user; all other background observers are
-                // delayed to avoid stampeding
-                final boolean noDelay = (key.flags & ContentResolver.NOTIFY_NO_DELAY) != 0;
-                @ProcessState final int procState = LocalServices.getService(
-                                ActivityManagerInternal.class)
-                        .getUidProcessState(key.uid);
-                if (procState <= ActivityManager.PROCESS_STATE_IMPORTANT_FOREGROUND || noDelay) {
+                // are important to the user and settings changes to system apps;
+                // all other background observers are delayed to avoid stampeding
+                boolean immediate = (key.flags & ContentResolver.NOTIFY_NO_DELAY) != 0;
+                if (!immediate) {
+                    @ProcessState final int procState = LocalServices.getService(
+                                    ActivityManagerInternal.class)
+                            .getUidProcessState(key.uid);
+                    immediate = procState <= ActivityManager.PROCESS_STATE_IMPORTANT_FOREGROUND;
+                }
+                if (!immediate) {
+                    immediate = isSettingsChangeForSystemApp(key.uid, value);
+                }
+                if (immediate) {
                     task.run();
                 } else {
                     BackgroundThread.getHandler().postDelayed(task, BACKGROUND_OBSERVER_DELAY);
                 }
             }
+        }
+
+        private static boolean isSettingsChangeForSystemApp(int uid, List<Uri> uris) {
+            for (Uri uri : uris) {
+                if (Settings.AUTHORITY.equals(uri.getAuthority())) {
+                    final PackageManagerInternal pm =
+                            LocalServices.getService(PackageManagerInternal.class);
+                    final AndroidPackage pkg = pm.getPackage(uid);
+                    if (pkg == null) {
+                        return false;
+                    }
+                    final PackageStateInternal ps =
+                            pm.getPackageStateInternal(pkg.getPackageName());
+                    return ps != null && ps.isSystem();
+                }
+            }
+            return false;
         }
     }
 
