@@ -27,6 +27,7 @@ import android.animation.PropertyValuesHolder;
 import android.animation.ValueAnimator;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.ArrayMap;
 import android.util.Log;
 import android.util.Property;
 import android.view.View;
@@ -50,8 +51,6 @@ import kotlin.Unit;
 import kotlin.jvm.functions.Function1;
 
 import java.io.PrintWriter;
-import java.util.Map;
-import java.util.WeakHashMap;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 
@@ -64,15 +63,23 @@ public class ViewState implements Dumpable {
 
     private static final Handler sLayerHandler = new Handler(Looper.getMainLooper());
     private static final long LAYER_DEBOUNCE_MS = 150;
-    private static final Map<View, Runnable> sPendingLayerChanges = new WeakHashMap<>();
+    private static final ArrayMap<View, Runnable> sPendingLayerChanges = new ArrayMap<>();
 
     private static void debouncedSetFaded(View view, Runnable action) {
-        Runnable prev = sPendingLayerChanges.get(view);
+        cancelPendingFade(view);
+        final Runnable pending = () -> {
+            sPendingLayerChanges.remove(view);
+            action.run();
+        };
+        sPendingLayerChanges.put(view, pending);
+        sLayerHandler.postDelayed(pending, LAYER_DEBOUNCE_MS);
+    }
+
+    private static void cancelPendingFade(View view) {
+        final Runnable prev = sPendingLayerChanges.remove(view);
         if (prev != null) {
             sLayerHandler.removeCallbacks(prev);
         }
-        sPendingLayerChanges.put(view, action);
-        sLayerHandler.postDelayed(action, LAYER_DEBOUNCE_MS);
     }
 
     public ViewState() {
@@ -370,6 +377,8 @@ public class ViewState implements Dumpable {
                 boolean isFaded = fadeOptimizedView.isNotificationFaded();
                 if (isFaded != becomesFaded) {
                     debouncedSetFaded(view, () -> fadeOptimizedView.setNotificationFaded(becomesFaded));
+                } else {
+                    cancelPendingFade(view);
                 }
             } else {
                 boolean newLayerTypeIsHardware = becomesFaded && view.hasOverlappingRendering();
@@ -378,6 +387,8 @@ public class ViewState implements Dumpable {
                         newLayerTypeIsHardware ? View.LAYER_TYPE_HARDWARE : View.LAYER_TYPE_NONE;
                 if (layerType != newLayerType) {
                     debouncedSetFaded(view, () -> view.setLayerType(newLayerType, null));
+                } else {
+                    cancelPendingFade(view);
                 }
             }
 
