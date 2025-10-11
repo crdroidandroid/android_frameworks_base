@@ -15,6 +15,8 @@
  */
 package com.android.systemui.edgelight
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
@@ -26,20 +28,28 @@ import com.android.systemui.res.R
 
 class EdgeLightView(context: Context) : FrameLayout(context) {
 
+    var userStrokeWidth: Int = 8
+        set(value) {
+            field = value.coerceIn(2, 32)
+            edgePaint.strokeWidth = field * resources.displayMetrics.density
+            invalidate()
+        }
+
     private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = EDGE_WIDTH.toFloat()
         strokeCap = Paint.Cap.BUTT
     }
 
-    private val totalPulseDuration = resources.getInteger(R.integer.doze_pulse_duration_visible).toLong()
-    private val pulseCount = 3
-    private val singlePulseDuration = totalPulseDuration / pulseCount
+    private val totalPulseDuration =
+        resources.getInteger(R.integer.doze_pulse_duration_visible).toLong()
+
+    var userPulseCount: Int = 3
+        set(value) {
+            field = value.coerceIn(1, 5)
+        }
 
     private val fadeFraction = 0.2f
-    private val holdFraction = 1f - 2 * fadeFraction
-    private val fadeDuration = (singlePulseDuration * fadeFraction).toLong()
-    private val holdDuration = (singlePulseDuration * holdFraction).toLong()
+    private val MIN_SEGMENTS = 3
 
     private var pulseAnimator: ValueAnimator? = null
 
@@ -66,27 +76,59 @@ class EdgeLightView(context: Context) : FrameLayout(context) {
 
     init {
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         setWillNotDraw(false)
         visible = false
     }
 
     private fun startPulse() {
         visible = true
-        pulseAnimator = ValueAnimator.ofFloat(0f, pulseCount.toFloat()).apply {
+
+        val totalSegments = maxOf(userPulseCount, MIN_SEGMENTS)
+        val active = BooleanArray(totalSegments)
+
+        for (i in 0 until userPulseCount) {
+            val idx = (((i + 0.5f) * totalSegments) / userPulseCount).toInt()
+                .coerceIn(0, totalSegments - 1)
+            active[idx] = true
+        }
+
+        pulseAnimator = ValueAnimator.ofFloat(0f, totalSegments.toFloat()).apply {
             duration = totalPulseDuration
             addUpdateListener { animator ->
                 val progress = animator.animatedValue as Float
-                val pulseIndex = progress.toInt()
-                val fraction = progress - pulseIndex
-                alpha = when {
-                    fraction < fadeFraction -> fraction / fadeFraction
-                    fraction > 1f - fadeFraction -> (1f - fraction) / fadeFraction
-                    else -> 1f
+                val segmentIndex = progress.toInt().coerceIn(0, totalSegments - 1)
+                val fraction = progress - segmentIndex
+
+                if (active[segmentIndex]) {
+                    alpha = when {
+                        fraction < fadeFraction -> fraction / fadeFraction
+                        fraction > 1f - fadeFraction -> (1f - fraction) / fadeFraction
+                        else -> 1f
+                    }
+                } else {
+                    alpha = 0f
                 }
             }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    visible = false
+                    pulseAnimator = null
+                }
+                override fun onAnimationCancel(animation: Animator) {
+                    visible = false
+                    pulseAnimator = null
+                }
+            })
             repeatCount = 0
             start()
         }
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        pulseAnimator?.cancel()
+        pulseAnimator = null
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -105,9 +147,5 @@ class EdgeLightView(context: Context) : FrameLayout(context) {
             width - halfStroke, height.toFloat(),
             edgePaint
         )
-    }
-
-    companion object {
-        private const val EDGE_WIDTH = 16
     }
 }
