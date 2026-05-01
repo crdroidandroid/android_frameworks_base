@@ -14,14 +14,16 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -45,7 +47,9 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.android.compose.theme.PlatformTheme
 import com.android.systemui.shared.recents.utilities.Utilities
 import com.android.systemui.axdynamicbar.model.IslandEvent
+import com.android.systemui.axdynamicbar.shared.ExpandedMaxWidth
 import com.android.systemui.axdynamicbar.ui.compose.ExpandedIslandContent
+import com.android.systemui.axdynamicbar.ui.compose.NotificationAlertCard
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Main
@@ -57,6 +61,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import android.view.WindowInsets
@@ -85,9 +90,10 @@ constructor(
         val needsOverlay =
             combine(
                 viewModel.isExpanded,
+                viewModel.interactor.uiState.map { it.notificationAlert },
                 viewModel.isOnKeyguard,
-            ) { expanded, onKeyguard ->
-                !onKeyguard && expanded
+            ) { expanded, alert, onKeyguard ->
+                !onKeyguard && (expanded || alert != null)
             }
 
         needsOverlay
@@ -156,8 +162,7 @@ constructor(
             WindowManager.LayoutParams.FLAG_LAYOUT_INSET_DECOR or
             WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
             if (isCurrentlyExpanded) 0
-            else (WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                  WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+            else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
 
         val params =
             WindowManager.LayoutParams(
@@ -203,12 +208,10 @@ constructor(
         val params = view.layoutParams as? WindowManager.LayoutParams ?: return@ensureMainThread
         if (expanded) {
             params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
-            params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
             params.height = WindowManager.LayoutParams.MATCH_PARENT
             windowManager.updateViewLayout(view, params)
         } else {
             params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
             windowManager.updateViewLayout(view, params)
             val runnable = Runnable {
                 val v = overlayView ?: return@Runnable
@@ -239,17 +242,28 @@ private fun OverlayContent(viewModel: AxDynamicBarChipViewModel, statusBarHeight
     val isLargeScreen = Utilities.isLargeScreen(LocalContext.current)
 
     val largeScreenExtra = if (isLargeScreen) 4.dp else 0.dp
-    val baseTopPad = 4.dp
-    val topPad = baseTopPad + if (hasCutout) largeScreenExtra
+    val topPad = if (hasCutout) largeScreenExtra
         else with(density) { statusBarHeightPx.toDp() } + largeScreenExtra
     val chipState by viewModel.chipState.collectAsStateWithLifecycle()
     val isExpanded by viewModel.isExpanded.collectAsStateWithLifecycle()
-    val chipX by viewModel.chipCenterXFraction.collectAsStateWithLifecycle()
+    val uiState by viewModel.interactor.uiState.collectAsStateWithLifecycle()
+    val isOnKeyguard by viewModel.isOnKeyguard.collectAsStateWithLifecycle()
+    val notifAlert = uiState.notificationAlert
+    val compactNotifs by viewModel.interactor.settings.compactNotifications.collectAsStateWithLifecycle()
+
+    val lastAlert = remember { mutableStateOf<IslandEvent.Notification?>(null) }
+    if (notifAlert != null) lastAlert.value = notifAlert
 
     val expandedVisible = remember { MutableTransitionState(false) }
+    val showNotif = !isExpanded && notifAlert != null
+    val notifVisible = remember { MutableTransitionState(false) }
 
     LaunchedEffect(isExpanded) {
         expandedVisible.targetState = isExpanded
+    }
+
+    LaunchedEffect(showNotif) {
+        notifVisible.targetState = showNotif
     }
 
     LaunchedEffect(chipState) {
@@ -259,13 +273,7 @@ private fun OverlayContent(viewModel: AxDynamicBarChipViewModel, statusBarHeight
         }
     }
 
-    val originX = chipX
-    val origin = TransformOrigin(originX, 0f)
-    
-    val chipAlignment = BiasAlignment(
-        horizontalBias = originX * 2f - 1f,  
-        verticalBias = -1f,                    
-    )
+    val origin = TransformOrigin(0.5f, 0f)
 
     AnimatedVisibility(
         visibleState = expandedVisible,
@@ -313,7 +321,7 @@ private fun OverlayContent(viewModel: AxDynamicBarChipViewModel, statusBarHeight
                     }
                 }
                 .padding(top = topPad),
-            contentAlignment = chipAlignment,
+            contentAlignment = Alignment.TopCenter,
         ) {
             chipState?.let { state ->
                 val filtered = state.allEvents.filter { it !is IslandEvent.AospChip }
@@ -324,6 +332,41 @@ private fun OverlayContent(viewModel: AxDynamicBarChipViewModel, statusBarHeight
                     onCollapse = { viewModel.statusBarExpansion.collapse() },
                     pinnedEventId = state.event.id,
                     hapticsViewModelFactory = viewModel.interactor.sliderHapticsViewModelFactory,
+                )
+            }
+        }
+    }
+
+    AnimatedVisibility(
+        visibleState = notifVisible,
+        enter = fadeIn(tween(300)) + scaleIn(
+            animationSpec = tween(300),
+            initialScale = 0.4f,
+            transformOrigin = origin,
+        ),
+        exit = fadeOut(tween(250)) + scaleOut(
+            animationSpec = tween(250),
+            targetScale = 0.4f,
+            transformOrigin = origin,
+        ),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = topPad),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            val alert = lastAlert.value
+            if (alert != null) {
+                NotificationAlertCard(
+                    notification = alert,
+                    interactor = viewModel.interactor,
+                    onDismiss = { viewModel.interactor.dismissNotificationAlert() },
+                    initiallyCompact = compactNotifs,
+                    modifier =
+                        Modifier.widthIn(max = ExpandedMaxWidth)
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp),
                 )
             }
         }
