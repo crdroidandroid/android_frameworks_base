@@ -576,6 +576,7 @@ android_library {
         "personalcontext_ace_visualizer",
         "vendor.lineage.powershare-V1-java",
         "FadingEdgeLayoutLib",
+        "commonutils",
     ],
     enable_ksp: true,
     annotation_processor_flags: [
