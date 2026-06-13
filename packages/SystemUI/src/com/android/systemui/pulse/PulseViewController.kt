@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2025 The AxionAOSP Project
+ *           (C) 2026 crDroid Android Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -16,6 +17,7 @@
 package com.android.systemui.pulse
 
 import android.content.Context
+import android.media.session.PlaybackState
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.media.MediaSessionManager
 import com.android.systemui.util.ScrimUtils
@@ -34,6 +36,12 @@ class PulseViewController @Inject constructor(
     private val mainScope = MainScope()
     private var listenersRegistered = false
 
+    private var isMediaPlaying = false
+    private var bouncerShowingOrKeyguardDismissing = false
+    private var keyguardShowing = false
+    private var isDozing = false
+    private var isScreenOff = false
+
     private val settingsRepository: PulseSettingsRepository =
         PulseSettingsRepository(context)
 
@@ -45,17 +53,20 @@ class PulseViewController @Inject constructor(
             setDataListener(this@PulseViewController)
         }
 
+    private val bassHaptics: PulseBassHaptics =
+        PulseBassHaptics(context)
+
     val pulseEnabled: Boolean
         get() = settingsRepository.isPulseEnabled()
 
     val ambientEnabled: Boolean
         get() = settingsRepository.isPulseAmbientEnabled()
 
-    val keyguardShowing: Boolean
-        get() = ScrimUtils.get().isKeyguardShowing()
+    private val isCollapsed: Boolean
+        get() = ScrimUtils.get().isPanelFullyCollapsed()
 
-    val dozing: Boolean
-        get() = ScrimUtils.get().isDozing()
+    private val hapticsMode: Int
+        get() = settingsRepository.getPulseHapticsMode()
 
     var pulseRunning: Boolean = false
         set(value) {
@@ -63,9 +74,6 @@ class PulseViewController @Inject constructor(
             field = value
             updatePulse(value)
         }
-
-    val mediaPlaying: Boolean
-        get() = MediaSessionManager.get().isMediaPlaying
 
     init {
         INSTANCE = this
@@ -83,9 +91,12 @@ class PulseViewController @Inject constructor(
             pulseRunning = false
             return
         }
-        pulseRunning = mediaPlaying 
-                && ((keyguardShowing && !dozing)
-                || (dozing && ambientEnabled))
+        pulseRunning = isMediaPlaying 
+                && !bouncerShowingOrKeyguardDismissing
+                && isCollapsed
+                && !isScreenOff
+                && ((keyguardShowing && !isDozing)
+                || (isDozing && ambientEnabled))
     }
 
     private fun onSettingsChanged() {
@@ -105,17 +116,26 @@ class PulseViewController @Inject constructor(
             }
         }
         updateState()
+        // Force update
+        updatePulse(pulseRunning)
     }
 
     private fun updatePulse(show: Boolean) {
         mainScope.launch {
             view.setVisibility(show)
-            if (show) audioProcessor.startCapture()
-            else audioProcessor.stopCapture()
+            if (pulseEnabled && (show || hapticsMode > 1)) {
+                audioProcessor.startCapture()
+            } else {
+                audioProcessor.stopCapture()
+                bassHaptics.reset()
+            }
         }
     }
 
     override fun onDataUpdate(data: PulseData) {
+        if (hapticsMode > 0) {
+            bassHaptics.process(data.fftBytes)
+        }
         if (pulseRunning) {
             mainScope.launch { 
                 view.updateVisualizerData(data) 
@@ -124,6 +144,7 @@ class PulseViewController @Inject constructor(
     }
 
     override fun onPlaybackStateChanged(state: Int) {
+        isMediaPlaying = state == PlaybackState.STATE_PLAYING
         updateState()
     }
 
@@ -132,31 +153,55 @@ class PulseViewController @Inject constructor(
     }
 
     override fun onKeyguardShowingChanged(showing: Boolean) {
+        keyguardShowing = showing
         updateState()
     }
 
     override fun onDozingChanged(dozing: Boolean) {
+        isDozing = dozing
+        updateState()
+    }
+
+    override fun onExpandedFractionChanged(expandedFraction: Float) {
+        updateState()
+    }
+
+    override fun onBarStateChanged(state: Int) {
+        updateState()
+    }
+
+    override fun onQsVisibilityChanged(visible: Boolean) {
         updateState()
     }
 
     override fun onKeyguardFadingAwayChanged(fadingAway: Boolean) {
-        pulseRunning = false
+        bouncerShowingOrKeyguardDismissing = fadingAway
+        updateState()
     }
 
     override fun onKeyguardGoingAwayChanged(goingAway: Boolean) {
-        pulseRunning = false
+        bouncerShowingOrKeyguardDismissing = goingAway
+        updateState()
+    }
+
+    override fun onPrimaryBouncerShowingChanged(showing: Boolean) {
+        bouncerShowingOrKeyguardDismissing = showing
+        updateState()
     }
 
     override fun onScreenTurnedOff() {
-        if (!dozing || !ambientEnabled) pulseRunning = false
+        isScreenOff = true
+        updateState()
     }
 
     override fun onStartedWakingUp() {
+        isScreenOff = false
         updateState()
     }
 
     override fun onUserChanged() {
         settingsRepository.invalidateCache()
+        bassHaptics.reset()
         updateState()
     }
 
@@ -169,6 +214,7 @@ class PulseViewController @Inject constructor(
             listenersRegistered = false
         }
         audioProcessor.cleanup()
+        bassHaptics.reset()
         mainScope.cancel()
     }
 
