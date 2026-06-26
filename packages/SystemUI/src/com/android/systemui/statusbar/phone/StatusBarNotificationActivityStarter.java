@@ -25,6 +25,7 @@ import static com.android.systemui.statusbar.phone.ActivityStarterUtilsKt.create
 import android.annotation.SuppressLint;
 import android.app.ActivityManager;
 import android.app.ActivityOptions;
+import android.app.AxSandboxManager;
 import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.PendingIntent;
@@ -56,6 +57,7 @@ import com.android.systemui.EventLogTags;
 import com.android.systemui.Flags;
 import com.android.systemui.activity.data.repository.ActivityIntentRepository;
 import com.android.systemui.animation.ActivityTransitionAnimator;
+import com.android.systemui.applocker.AppLockerHelper;
 import com.android.systemui.assist.AssistManager;
 import com.android.systemui.dagger.SysUISingleton;
 import com.android.systemui.dagger.qualifiers.Application;
@@ -90,6 +92,7 @@ import com.android.systemui.statusbar.notification.row.OnUserInteractionCallback
 import com.android.systemui.statusbar.policy.KeyguardStateController;
 import com.android.systemui.wmshell.BubblesManager;
 import com.android.wm.shell.shared.bubbles.logging.BubbleLog;
+
 
 import dagger.Lazy;
 
@@ -164,6 +167,7 @@ public class StatusBarNotificationActivityStarter implements NotificationActivit
     private final UserTracker mUserTracker;
     private final FrameworkStatsLogWrapper mFrameworkStatsLogWrapper;
     private final OnUserInteractionCallback mOnUserInteractionCallback;
+    private final AppLockerHelper mAppLockerHelper;
 
     private boolean mIsCollapsingToShowActivityOverLockscreen;
 
@@ -205,7 +209,8 @@ public class StatusBarNotificationActivityStarter implements NotificationActivit
             LaunchFullScreenIntentProvider launchFullScreenIntentProvider,
             PowerInteractor powerInteractor,
             UserTracker userTracker,
-            FrameworkStatsLogWrapper frameworkStatsLogWrapper) {
+            FrameworkStatsLogWrapper frameworkStatsLogWrapper,
+            AppLockerHelper appLockerHelper) {
         mContext = context;
         mContextInteractor = contextInteractor;
         mMainThreadHandler = mainThreadHandler;
@@ -242,6 +247,7 @@ public class StatusBarNotificationActivityStarter implements NotificationActivit
         mPowerInteractor = powerInteractor;
         mUserTracker = userTracker;
         mFrameworkStatsLogWrapper = frameworkStatsLogWrapper;
+        mAppLockerHelper = appLockerHelper;
 
         launchFullScreenIntentProvider.registerListener(entry -> launchFullScreenIntent(entry));
     }
@@ -284,11 +290,32 @@ public class StatusBarNotificationActivityStarter implements NotificationActivit
         mLogger.logStartingActivityFromClick(entry, row.isHeadsUpState(),
                 mKeyguardStateController.isVisible(),
                 mNotificationShadeWindowController.getPanelExpanded());
+        if (shouldOpenLockedShadeForAppLockedNotification(entry, row)) {
+            openLockedShadeForAppLockedNotification(entry, row);
+            return;
+        }
         OnKeyguardDismissedAction action =
                 (intent, isActivityIntent, animate, showOverTheLockScreen) ->
                         performActionOnKeyguardDismissed(entry, row, intent, isActivityIntent,
                                 animate, showOverTheLockScreen);
         performActionAfterKeyguardDismissed(entry, action);
+    }
+
+    private boolean shouldOpenLockedShadeForAppLockedNotification(
+            NotificationEntry entry,
+            ExpandableNotificationRow row) {
+        StatusBarNotification sbn = entry.getSbn();
+        return mKeyguardStateController.isShowing()
+                && row.isOnKeyguard()
+                && sbn.getNotification().extras.getBoolean(
+                        AxSandboxManager.EXTRA_NOTIFICATION_APP_LOCKED, false)
+                && mAppLockerHelper.needsAuth(sbn.getPackageName(), sbn.getUserId());
+    }
+
+    private void openLockedShadeForAppLockedNotification(
+            NotificationEntry entry,
+            ExpandableNotificationRow row) {
+        mPresenter.onExpandClicked(row, row.getEntryAdapter(), true);
     }
 
     private void performActionAfterKeyguardDismissed(NotificationEntry entry,

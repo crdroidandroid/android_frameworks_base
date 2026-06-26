@@ -53,6 +53,7 @@ import com.android.internal.logging.MetricsLogger;
 import com.android.internal.logging.nano.MetricsProto.MetricsEvent;
 import com.android.systemui.animation.ActivityTransitionAnimator;
 import com.android.systemui.animation.Expandable;
+import com.android.systemui.applocker.AppLockerHelper;
 import com.android.systemui.dagger.qualifiers.Background;
 import com.android.systemui.dagger.qualifiers.Main;
 import com.android.systemui.plugins.ActivityStarter;
@@ -116,6 +117,7 @@ public class CustomTile extends QSTileImpl<State> implements TileChangeListener,
     private int mServiceUid = Process.INVALID_UID;
 
     private final IUriGrantsManager mIUriGrantsManager;
+    private final AppLockerHelper mAppLockerHelper;
 
     @AssistedInject
     CustomTile(
@@ -133,7 +135,8 @@ public class CustomTile extends QSTileImpl<State> implements TileChangeListener,
             CustomTileStatePersister customTileStatePersister,
             TileServices tileServices,
             DisplayTracker displayTracker,
-            IUriGrantsManager uriGrantsManager
+            IUriGrantsManager uriGrantsManager,
+            AppLockerHelper appLockerHelper
     ) {
         super(host.get(), uiEventLogger, backgroundLooper, mainHandler, falsingManager,
                 metricsLogger, statusBarStateController, activityStarter, qsLogger);
@@ -150,6 +153,7 @@ public class CustomTile extends QSTileImpl<State> implements TileChangeListener,
         mCustomTileStatePersister = customTileStatePersister;
         mDisplayTracker = displayTracker;
         mIUriGrantsManager = uriGrantsManager;
+        mAppLockerHelper = appLockerHelper;
     }
 
     @Override
@@ -414,6 +418,12 @@ public class CustomTile extends QSTileImpl<State> implements TileChangeListener,
         if (mTile.getState() == Tile.STATE_UNAVAILABLE) {
             return;
         }
+
+        if (mAppLockerHelper.needsAuth(mComponent.getPackageName(), mUser)) {
+            mAppLockerHelper.promptUnlock(mComponent.getPackageName(), mUser);
+            return;
+        }
+
         mExpandableClicked = expandable;
         try {
             if (DEBUG) Log.d(TAG, "Adding token");
