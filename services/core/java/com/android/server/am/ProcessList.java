@@ -2433,8 +2433,13 @@ public final class ProcessList extends ProcessListInternal
                     getUidTransitionPolicy().disallowAllUidTransitionsFrom(uid);
                 } else {
                     final IsolatedUidRange uidRange =
-                        mAppIsolatedUidRangeAllocator.getIsolatedUidRangeLocked(
+                        mAppIsolatedUidRangeAllocator.getOrCreateIsolatedUidRangeLocked(
                                 app.info.processName, app.getHostingRecord().getDefiningUid());
+                    if (uidRange == null) {
+                        Slog.w(TAG_PROCESSES, "Unable to allocate isolated UID range for app "
+                                + "zygote: " + app.info.processName);
+                        return null;
+                    }
                     // Create the app-zygote and provide it with the UID-range it's allowed
                     // to setresuid/setresgid to.
                     firstUid = UserHandle.getUid(userId, uidRange.mFirstUid);
@@ -2681,6 +2686,10 @@ public final class ProcessList extends ProcessListInternal
                         new String[]{PROC_START_SEQ_IDENT + app.getStartSeq()});
             } else if (hostingRecord.usesAppZygote()) {
                 final AppZygote appZygote = createAppZygoteForProcessIfNeeded(app);
+                if (appZygote == null) {
+                    throw new RuntimeException("Unable to create app zygote for "
+                            + app.processName);
+                }
 
                 if (Flags.useSafesetidUidPolicy2()
                         && UidTransitionPolicy.isEnabled()
@@ -3495,7 +3504,9 @@ public final class ProcessList extends ProcessListInternal
         if (hostingRecord == null || !hostingRecord.usesAppZygote()) {
             // Allocate an isolated UID from the global range
             return mGlobalIsolatedUids;
-        } else if (Flags.useSafesetidUidPolicy2() && UidTransitionPolicy.isEnabled()) {
+        } else if (Flags.useSafesetidUidPolicy2()
+                && UidTransitionPolicy.isEnabled()
+                && getUidTransitionPolicy() != null) {
             return mGlobalAppIsolatedUids;
         } else {
             return mAppIsolatedUidRangeAllocator.getOrCreateIsolatedUidRangeLocked(
