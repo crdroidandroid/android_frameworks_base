@@ -2210,8 +2210,8 @@ public class Resources {
         @Override
         public ThemeKey clone() {
             final ThemeKey other = new ThemeKey();
-            other.mResId = mResId;
-            other.mForce = mForce;
+            other.mResId = mResId == null ? null : mResId.clone();
+            other.mForce = mForce == null ? null : mForce.clone();
             other.mCount = mCount;
             other.mHashCode = mHashCode;
             return other;
