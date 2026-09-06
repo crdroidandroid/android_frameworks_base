@@ -367,6 +367,7 @@ constructor(
         ) { fraction, maxRadius ->
             fraction * maxRadius
         }
+            .distinctUntilChanged()
 
     private val brightnessMirrorShowing: Flow<Boolean> =
         if (SceneContainerFlag.isEnabled) {
