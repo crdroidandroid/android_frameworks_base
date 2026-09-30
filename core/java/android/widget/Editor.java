@@ -6200,8 +6200,6 @@ public class Editor {
         // Distance from edge of horizontally scrolling text view
         // to use to switch to character mode.
         private final float mTextViewEdgeSlop;
-        // Used to save text view location.
-        private final int[] mTextViewLocation = new int[2];
 
         public SelectionHandleView(Drawable drawableLtr, Drawable drawableRtl, int id,
                 @HandleType int handleType) {
@@ -6500,17 +6498,15 @@ public class Editor {
         }
 
         private boolean positionNearEdgeOfScrollingView(float x, boolean atRtl) {
-            mTextView.getLocationOnScreen(mTextViewLocation);
-            boolean nearEdge;
+            // x is in the TextView's own coordinates, as passed to getOffsetAtCoordinate(),
+            // so compare it with the text viewport edges in that same coordinate space.
             if (atRtl == isStartHandle()) {
-                int rightEdge = mTextViewLocation[0] + mTextView.getWidth()
-                        - mTextView.getPaddingRight();
-                nearEdge = x > rightEdge - mTextViewEdgeSlop;
+                final int rightEdge = mTextView.getWidth() - mTextView.getTotalPaddingRight();
+                return x > rightEdge - mTextViewEdgeSlop;
             } else {
-                int leftEdge = mTextViewLocation[0] + mTextView.getPaddingLeft();
-                nearEdge = x < leftEdge + mTextViewEdgeSlop;
+                final int leftEdge = mTextView.getTotalPaddingLeft();
+                return x < leftEdge + mTextViewEdgeSlop;
             }
-            return nearEdge;
         }
 
         @Override
