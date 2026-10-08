@@ -38,7 +38,11 @@ class SmartspaceIslandManager @Inject constructor() {
         _nowPlayingEvent.value = null
     }
 
-    fun clearSportsEvent(key: String) {
+    fun clearSportsEvent(key: String, team1: String? = null, team2: String? = null) {
         _sportsEvents.value = _sportsEvents.value.filter { it.key != key }
+    }
+
+    fun dismissNowPlaying() {
+        _nowPlayingEvent.value = null
     }
 }
