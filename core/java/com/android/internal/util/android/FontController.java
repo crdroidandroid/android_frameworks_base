@@ -177,7 +177,7 @@ public class FontController {
         // Don't remap variable-* families when the default Google Sans Flex
         // font stack is active; let them pass through so optical sizing and
         // ROND axis values in fonts_customization.xml render correctly.
-        if (fontToOverride.contains("variable") && currentFont.contains(DEFAULT_FONT_ROOT)) {
+        if (fontToOverride.contains("variable") && isDefaultFont(currentFont)) {
             logger("Default font active, passing through variable family: " + fontToOverride);
             return null;
         }
@@ -198,12 +198,16 @@ public class FontController {
         return get().resolveDefaultTypeface();
     }
 
+    public static boolean isDefaultFont(String fontFamily) {
+        return fontFamily != null && fontFamily.contains(DEFAULT_FONT_ROOT);
+    }
+
     private Typeface resolveDefaultTypeface() {
         // First try to resolve the currently active custom font directly
         String currentFont = getCurrentFont();
         if (currentFont != null && !currentFont.isEmpty()) {
-            Typeface tf = Typeface.getSystemDefaultTypeface(currentFont);
-            if (tf != null && tf != Typeface.DEFAULT) {
+            Typeface tf = Typeface.getSystemTypeface(currentFont);
+            if (tf != null) {
                 logger("resolveDefaultTypeface: resolved current font '" + currentFont + "'");
                 return tf;
             }
@@ -316,8 +320,8 @@ public class FontController {
 
             for (String suffix : suffixes) {
                 String candidate = fontName + suffix;
-                Typeface tf = Typeface.getSystemDefaultTypeface(candidate);
-                if (tf != null && tf != Typeface.DEFAULT) {
+                Typeface tf = Typeface.getSystemTypeface(candidate);
+                if (tf != null) {
                     logger("resolveNamedVariant: matched '" + candidate + "'");
                     return tf;
                 }
