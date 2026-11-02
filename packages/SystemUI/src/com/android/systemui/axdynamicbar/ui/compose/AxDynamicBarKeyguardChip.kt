@@ -942,8 +942,15 @@ private fun KeyguardPrimaryText(event: IslandEvent, color: Color, modifier: Modi
         }
         is IslandEvent.Alarm -> MarqueeText(event.label.ifEmpty { stringResource(R.string.ax_dynamic_bar_alarm) }, color, modifier)
         is IslandEvent.Call -> {
-            if (event.callStartTimeMs > 0) PillEventText(event, modifier, overrideColor = color)
-            else MarqueeText(event.callType ?: stringResource(R.string.ax_dynamic_bar_call), color, modifier)
+            if (event.connected && event.callStartTimeMs > 0) PillEventText(event, modifier, overrideColor = color)
+            else MarqueeText(
+                stringResource(
+                    if (event.callType == "Phone:incoming") R.string.ax_dynamic_bar_incoming_call
+                    else R.string.ax_dynamic_bar_call
+                ),
+                color,
+                modifier,
+            )
         }
         is IslandEvent.Torch -> MarqueeText(
             if (event.supportsLevel) "${(event.level.toFloat() / event.maxLevel * 100).toInt()}%"
