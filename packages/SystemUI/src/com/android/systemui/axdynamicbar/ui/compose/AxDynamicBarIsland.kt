@@ -376,8 +376,14 @@ private fun IslandCallAlert(event: IslandEvent.Notification, modifier: Modifier)
         return
     }
     val start = event.sbn.notification?.`when`?.takeIf { it > 0L } ?: event.sbn.postTime
-    val call = remember(event.sbn.key, start) {
-        IslandEvent.Call(sbn = event.sbn, callType = CALL_ACTIVE, callStartTimeMs = start)
+    val connected = extras?.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) == true
+    val call = remember(event.sbn.key, start, connected) {
+        IslandEvent.Call(
+            sbn = event.sbn,
+            callType = CALL_ACTIVE,
+            callStartTimeMs = start,
+            connected = connected,
+        )
     }
     PillEventText(call, modifier, overrideColor = IslandContent)
 }

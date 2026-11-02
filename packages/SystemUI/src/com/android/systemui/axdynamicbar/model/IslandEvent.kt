@@ -358,6 +358,7 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
         val callerPhoto: Drawable? = null,
         val callType: String = "Phone:incoming",
         val callStartTimeMs: Long = System.currentTimeMillis(),
+        val connected: Boolean = false,
         val actions: List<NotificationAction> = emptyList(),
         val speaker: CallToggle? = null,
         val mute: CallToggle? = null,
