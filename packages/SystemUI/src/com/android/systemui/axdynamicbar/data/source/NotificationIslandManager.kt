@@ -1001,8 +1001,19 @@ constructor(
 
         val icon = appIcon(sbn.packageName)
 
+        // The timer starts once the call connects; until then the first-seen time is kept, so
+        // updates while ringing or dialling do not reset it.
         val callWhen = sbn.notification?.`when` ?: 0L
-        val callStart = if (callWhen > 0L) callWhen else System.currentTimeMillis()
+        val connected =
+            callType == "Phone:active" && extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER)
+        val previous = _callEvents.value.firstOrNull { it.sbn.key == sbn.key }
+        val callStart =
+            when {
+                connected && callWhen > 0L -> callWhen
+                previous != null && previous.callType == callType &&
+                    previous.connected == connected -> previous.callStartTimeMs
+                else -> System.currentTimeMillis()
+            }
 
         val event =
             IslandEvent.Call(
@@ -1013,6 +1024,7 @@ constructor(
                 callerPhoto = callerPhoto,
                 callType = callType,
                 callStartTimeMs = callStart,
+                connected = connected,
                 actions = actions,
                 speaker = speaker,
                 mute = mute,
