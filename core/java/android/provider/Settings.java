@@ -14975,6 +14975,12 @@ public final class Settings {
                 "ax_dynamic_bar_lyrics_keep_screen_on";
 
         /**
+         * Shade color style customization
+         * @hide
+         */
+        public static final String SHADE_COLOR_STYLE = "shade_color_style";
+
+        /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
          *
