@@ -86,16 +86,24 @@ public final class AttestationUtils {
         if (sBootHashFallback) sBootHash = null;
     }
 
+    public static boolean isNullOrZeroBootKey(byte[] key) {
+        if (key == null) return true;
+        for (byte value : key) {
+            if (value != 0) return false;
+        }
+        return true;
+    }
+
     public static byte[] getBootKey() {
         byte[] key = sBootKey;
-        if (key != null) return key;
+        if (!isNullOrZeroBootKey(key)) return key;
         synchronized (AttestationUtils.class) {
             key = sBootKey;
-            if (key == null) {
+            if (isNullOrZeroBootKey(key)) {
                 key = getBootKeyFromProp();
-                sBootKeyFallback = key == null;
-                if (key == null) key = getBootKeyFromKeybox();
-                if (key == null) {
+                sBootKeyFallback = isNullOrZeroBootKey(key);
+                if (isNullOrZeroBootKey(key)) key = getBootKeyFromKeybox();
+                if (isNullOrZeroBootKey(key)) {
                     Log.w(TAG, "No boot key from prop or keybox, using random bytes");
                     key = generateRandomBytes(32);
                 }
@@ -387,6 +395,10 @@ public final class AttestationUtils {
         if (halVersion > 0 && sdkVersion >= 100) {
             return Math.min(sdkVersion, halVersion * 100);
         }
+        final int firstApiLevel = SystemProperties.getInt("ro.product.first_api_level", -1);
+        if (firstApiLevel > 0) {
+            return apiLevelToAttestVersion(firstApiLevel);
+        }
         return sdkVersion;
     }
 
@@ -396,20 +408,26 @@ public final class AttestationUtils {
     }
 
     private static int getSdkAttestVersion() {
-        switch (Build.VERSION.SDK_INT) {
-            case Build.VERSION_CODES.Q:
-            case Build.VERSION_CODES.R:
+        return apiLevelToAttestVersion(Build.VERSION.SDK_INT);
+    }
+
+    private static int apiLevelToAttestVersion(int apiLevel) {
+        switch (apiLevel) {
+            case 29:
+            case 30:
                 return 4;
-            case Build.VERSION_CODES.S:
-            case Build.VERSION_CODES.S_V2:
+            case 31:
+            case 32:
                 return 100;
-            case Build.VERSION_CODES.TIRAMISU:
+            case 33:
                 return 200;
-            case Build.VERSION_CODES.UPSIDE_DOWN_CAKE:
-            case Build.VERSION_CODES.VANILLA_ICE_CREAM:
+            case 34:
+            case 35:
                 return 300;
+            case 36:
+                return 400;
             default:
-                return Build.VERSION.SDK_INT >= 37 ? 500 : 400;
+                return apiLevel >= 37 ? 500 : 400;
         }
     }
 
