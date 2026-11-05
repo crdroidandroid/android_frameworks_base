@@ -10,7 +10,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -87,18 +86,17 @@ fun ExpandedIslandContent(
             }
         }
 
-    val notifIds =
-        remember(filteredEvents) {
-            filteredEvents.filterIsInstance<IslandEvent.Notification>().map { it.id }
-        }
-    LaunchedEffect(notifIds) { notifIds.forEach { interactor.onNotificationInteraction(it) } }
-    DisposableEffect(notifIds) {
-        onDispose { notifIds.forEach { interactor.onNotificationInteractionEnd(it) } }
+    val notifIds = remember(filteredEvents) {
+        filteredEvents.filterIsInstance<IslandEvent.Notification>().map { it.id }.distinct()
+    }
+    DisposableEffect(interactor, notifIds) {
+        notifIds.forEach(interactor::onNotificationInteraction)
+        onDispose { notifIds.forEach(interactor::onNotificationInteractionEnd) }
     }
 
-    LaunchedEffect(filteredEvents) {
-        if (filteredEvents.isEmpty()) {
-            
+    val shouldCollapse = filteredEvents.isEmpty()
+    LaunchedEffect(shouldCollapse) {
+        if (shouldCollapse) {
             delay(200)
             onCollapse()
         }
@@ -379,7 +377,6 @@ internal fun PrimaryCard(content: @Composable () -> Unit) {
         modifier =
             Modifier.fillMaxWidth()
                 .clip(ShapeCard)
-                .border(1.dp, CardBorderBrush, ShapeCard)
                 .islandBlur(RadiusCard, CardBg)
     ) {
         Box(modifier = Modifier.padding(SpaceXxl)) { content() }
