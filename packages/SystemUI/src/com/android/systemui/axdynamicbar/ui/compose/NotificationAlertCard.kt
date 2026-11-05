@@ -11,7 +11,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -82,7 +82,6 @@ import com.android.systemui.axdynamicbar.shared.AlphaIconBg
 import com.android.systemui.axdynamicbar.shared.AlphaSubtle
 import com.android.systemui.axdynamicbar.shared.islandBlur
 import com.android.systemui.axdynamicbar.shared.CardBg
-import com.android.systemui.axdynamicbar.shared.CardBorderBrush
 import com.android.systemui.axdynamicbar.shared.DarkCard
 import com.android.systemui.axdynamicbar.shared.IslandTone
 import com.android.systemui.axdynamicbar.shared.OnCardText
@@ -166,10 +165,13 @@ private suspend fun PointerInputScope.detectInteractionGesture(
             ev = awaitPointerEvent(PointerEventPass.Final)
         } while (!ev.changes.any { it.changedToDownIgnoreConsumed() })
         onStart()
-        do {
-            ev = awaitPointerEvent(PointerEventPass.Final)
-        } while (ev.changes.any { it.pressed })
-        onEnd()
+        try {
+            do {
+                ev = awaitPointerEvent(PointerEventPass.Final)
+            } while (ev.changes.any { it.pressed })
+        } finally {
+            onEnd()
+        }
     }
 }
 
@@ -182,6 +184,7 @@ fun NotificationAlertCard(
     initiallyCompact: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    key(notification.sbn.key) {
     val extras = notification.sbn.notification?.extras
     val isCall = extras?.let {
         it.containsKey(Notification.EXTRA_ANSWER_INTENT) ||
@@ -242,7 +245,6 @@ fun NotificationAlertCard(
                     )
                 }
                 .clip(ShapeCard)
-                .border(1.dp, CardBorderBrush, ShapeCard)
                 // Frosted surface; falls back to the opaque card colour where blur is unavailable.
                 .islandBlur(RadiusCard, CardBg),
         ) {
@@ -308,6 +310,7 @@ fun NotificationAlertCard(
             }
           }
         }
+    }
     }
 }
 
@@ -748,7 +751,9 @@ private fun CallActions(
                 }
             }
             endAction?.let { action ->
-                val drawable = action.action.getIcon()?.loadDrawable(context)
+                val drawable = remember(action.action) {
+                    try { action.action.getIcon()?.loadDrawable(context) } catch (_: Exception) { null }
+                }
                 if (drawable != null) {
                     DrawableActionCircle(drawable, declineBg, declineFg) {
                         try { action.action.actionIntent?.sendWithBal(context) }
@@ -832,6 +837,8 @@ private fun ReplyField(
     val focusRequester = remember { FocusRequester() }
     val currentOnFocusChange by rememberUpdatedState(onFocusChange)
     val currentInteractor by rememberUpdatedState(interactor)
+    // Forward only real focus changes; each onFocusableRequested is an updateViewLayout.
+    val lastFocused = remember { booleanArrayOf(false) }
 
     LaunchedEffect(Unit) {
         interactor.onAlertReplyActiveChanged(true)
@@ -843,6 +850,7 @@ private fun ReplyField(
         onDispose {
             currentOnFocusChange(false)
             currentInteractor.onAlertReplyActiveChanged(false)
+            currentInteractor.onFocusableRequested?.invoke(false)
         }
     }
 
@@ -861,6 +869,8 @@ private fun ReplyField(
                 .padding(horizontal = SpaceLg)
                 .focusRequester(focusRequester)
                 .onFocusChanged {
+                    if (it.isFocused == lastFocused[0]) return@onFocusChanged
+                    lastFocused[0] = it.isFocused
                     interactor.onFocusableRequested?.invoke(it.isFocused)
                     onFocusChange(it.isFocused)
                 },
