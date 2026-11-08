@@ -1,6 +1,7 @@
 package com.android.systemui.axdynamicbar.data.source
 
 import android.app.Notification
+import android.app.PendingIntent
 import android.app.Person
 import android.content.Context
 import com.android.systemui.res.R
@@ -933,6 +934,36 @@ constructor(
         }
     }
 
+    /** CallStyle keeps its answer, decline and hang up buttons in extras, not in its actions. */
+    private fun callStyleActions(extras: Bundle): List<Notification.Action> =
+        listOf(
+                Triple(
+                    Notification.EXTRA_DECLINE_INTENT,
+                    com.android.internal.R.string.call_notification_decline_action,
+                    com.android.internal.R.drawable.ic_call_decline,
+                ),
+                Triple(
+                    Notification.EXTRA_HANG_UP_INTENT,
+                    com.android.internal.R.string.call_notification_hang_up_action,
+                    com.android.internal.R.drawable.ic_call_decline,
+                ),
+                Triple(
+                    Notification.EXTRA_ANSWER_INTENT,
+                    com.android.internal.R.string.call_notification_answer_action,
+                    com.android.internal.R.drawable.ic_call_answer,
+                ),
+            )
+            .mapNotNull { (key, label, icon) ->
+                val intent = extras.getParcelable(key, PendingIntent::class.java)
+                    ?: return@mapNotNull null
+                Notification.Action.Builder(
+                        Icon.createWithResource("android", icon),
+                        context.getString(label),
+                        intent,
+                    )
+                    .build()
+            }
+
     private fun handleCallNotification(sbn: StatusBarNotification, extras: Bundle) {
         val callerName = extras.getText("android.title")
         val number = extras.getText("android.text")
@@ -950,9 +981,10 @@ constructor(
         val mute = callToggle(find(DIALER_UNMUTE), find(DIALER_MUTE))
         val toggleActions = DIALER_TOGGLES.mapNotNullTo(HashSet()) { byIntent[it] }
         val actions =
-            allActions
+            (callStyleActions(extras) + allActions)
                 .filter { a -> a.remoteInputs.isNullOrEmpty() && a.actionIntent != null }
                 .filter { a -> a !in toggleActions }
+                .distinctBy { it.actionIntent }
                 .take(3)
                 .mapNotNull { a ->
                     a.title?.let { IslandEvent.NotificationAction(label = it, action = a) }
