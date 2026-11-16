@@ -356,9 +356,19 @@ constructor(
                             surfacesBehind = null
                             openingWallpapers = null
                             closingWallpapers = null
+                            // If the exit animation is still running while the keyguard is
+                            // showing, the swipe was cancelled before the exit animation runner
+                            // could be cancelled. Ask for the keyguard to be shown again,
+                            // otherwise the LOCKSCREEN->GONE transition started by
+                            // keyguardGoingAway finishes while the keyguard is still showing.
+                            val showKeyguard =
+                                keyguardStateController.isShowing &&
+                                    keyguardViewMediator
+                                        .get()
+                                        .isAnimatingBetweenKeyguardAndSurfaceBehind
                             keyguardViewMediator
                                 .get()
-                                .finishSurfaceBehindRemoteAnimation(false /* cancelled */)
+                                .finishSurfaceBehindRemoteAnimation(showKeyguard)
                         } else {
                             Log.d(
                                 TAG,
