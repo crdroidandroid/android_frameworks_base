@@ -16,38 +16,42 @@
 package com.android.systemui.keyguard.ui.view.layout.sections
 
 import android.content.Context
-import android.os.UserHandle
 import android.view.View
 import android.view.ViewGroup
 import androidx.constraintlayout.widget.Barrier
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.constraintlayout.widget.ConstraintSet
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.android.systemui.clocks.ClockStyle
+import com.android.systemui.keyguard.domain.interactor.KeyguardClockInteractor
+import com.android.systemui.keyguard.shared.model.ClockSize
 import com.android.systemui.keyguard.shared.model.KeyguardSection
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardSmartspaceViewModel
+import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.res.R
+import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.shared.R as sharedR
-import com.android.systemui.util.settings.SecureSettings
 import javax.inject.Inject
+import kotlinx.coroutines.DisposableHandle
 
 class KeyguardClockStyleSection
 @Inject
 constructor(
-    private val context: Context,
-    private val secureSettings: SecureSettings,
+    @ShadeDisplayAware private val context: Context,
+    private val keyguardClockInteractor: KeyguardClockInteractor,
     private val keyguardSmartspaceViewModel: KeyguardSmartspaceViewModel,
 ) : KeyguardSection() {
     
     private var clockStyleView: ClockStyle? = null
     private var isCustomClockEnabled: Boolean = false
+    private var disposableHandle: DisposableHandle? = null
     
     override fun addViews(constraintLayout: ConstraintLayout) {
         
-        val clockStyle = secureSettings.getIntForUser(
-            ClockStyle.CLOCK_STYLE_KEY, 0, UserHandle.USER_CURRENT
-        )
-        isCustomClockEnabled = clockStyle != 0
-        
+        // Snapshot: the blueprint rebuilds this section whenever the setting flips
+        isCustomClockEnabled = keyguardClockInteractor.isCustomClockEnabled.value
+
         if (!isCustomClockEnabled) return
         
         constraintLayout.findViewById<View?>(R.id.clock_ls)?.let { existingView ->
@@ -69,9 +73,26 @@ constructor(
     }
     
     override fun bindData(constraintLayout: ConstraintLayout) {
+        disposableHandle?.dispose()
+        disposableHandle = null
         clockStyleView?.let { clockView ->
             clockView.onTimeChanged()
             clockView.requestLayout()
+
+            // Grow and shrink with the lockscreen clock size, like the plugin clocks
+            disposableHandle =
+                clockView.repeatWhenAttached {
+                    repeatOnLifecycle(Lifecycle.State.CREATED) {
+                        var firstUpdate = true
+                        keyguardClockInteractor.clockSize.collect { size ->
+                            clockView.setLargeClock(
+                                large = size == ClockSize.LARGE,
+                                animate = !firstUpdate,
+                            )
+                            firstUpdate = false
+                        }
+                    }
+                }
         }
     }
     
@@ -126,9 +147,12 @@ constructor(
     }
     
     override fun removeViews(constraintLayout: ConstraintLayout) {
+        disposableHandle?.dispose()
+        disposableHandle = null
         clockStyleView?.let { clockView ->
             (clockView.parent as? ViewGroup)?.removeView(clockView)
         }
         clockStyleView = null
+        isCustomClockEnabled = false
     }
 }
