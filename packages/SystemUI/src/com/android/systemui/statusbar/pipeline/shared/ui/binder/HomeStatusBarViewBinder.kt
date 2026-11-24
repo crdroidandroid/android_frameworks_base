@@ -38,6 +38,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.android.app.animation.Interpolators
 import com.android.systemui.clock.ClockModernization
 import com.android.systemui.crdroid.batterybar.BatteryBarController
+import com.android.systemui.crdroid.logo.LogoImage
 import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent.PerDisplaySingleton
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.res.R
@@ -127,6 +128,7 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
         val rightPaddingInit = rightClock?.capturePadding()
 
         val batteryBar: BatteryBarController = view.requireViewById(R.id.battery_bar)
+        val leftLogo: LogoImage = view.requireViewById(R.id.statusbar_logo)
 
         // GONE because this shouldn't take space in the layout
         systemInfoView.hideInitially()
@@ -134,6 +136,7 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
         centerClock?.hideInitially(state = View.GONE)
         rightClock?.hideInitially(state = View.GONE)
         batteryBar.hideInitially()
+        leftLogo.hideInitially()
         notificationIconsArea.hideInitially()
 
         view.repeatWhenAttached {
@@ -522,6 +525,20 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                     viewModel.isNotificationIconContainerVisible.collect {
                         notificationIconsArea.adjustVisibility(it)
                         batteryBar.adjustVisibility(it)
+                    }
+                }
+
+                launch {
+                    viewModel.isStatusBarLogoVisible.collect {
+                        val allowed = it.visibility == View.VISIBLE
+                        leftLogo.setAllowedBySystem(allowed)
+                        if (leftLogo.isLogoEnabled()) {
+                            leftLogo.adjustVisibility(it)
+                        } else {
+                            // Logo disabled or placed on the end side: keep the empty view
+                            // out of the layout; LogoImage owns its visibility in that case.
+                            leftLogo.hide(View.GONE, shouldAnimateChange = false)
+                        }
                     }
                 }
 
