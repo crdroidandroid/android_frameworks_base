@@ -1276,7 +1276,8 @@ final class UpdatableFontDir {
         if (!verified) {
             throw new SystemFontException(
                     FontManager.RESULT_ERROR_VERIFICATION_FAILURE,
-                    "Font validation failed. Fs-verity is not enabled: " + file);
+                    (isCustomFont ? "Font validation failed. Fs-verity is not enabled: "
+                            : "Font validation failed. Signature is not trusted: ") + file);
         }
         final String psName;
         try {
