@@ -678,6 +678,19 @@ public class WindowManagerServiceTests extends WindowTestsBase {
         mWm.relayoutWindow(win.mSession, win.mClient, newParams, 100, 200, View.VISIBLE, 0, seq,
                 0, new WindowRelayoutResult(), new SurfaceControl());
 
+        final int addedPrivateFlags = ~startPrivateFlags & newPrivateFlags;
+        if ((addedPrivateFlags & (PRIVATE_FLAG_IS_ROUNDED_CORNERS_OVERLAY
+                | PRIVATE_FLAG_TRUSTED_OVERLAY)) != 0) {
+            verify(mWm.mContext).checkPermission(
+                    android.Manifest.permission.INTERNAL_SYSTEM_WINDOW,
+                    Binder.getCallingPid(), Binder.getCallingUid());
+        }
+        if ((addedPrivateFlags & PRIVATE_FLAG_INTERCEPT_GLOBAL_DRAG_AND_DROP) != 0) {
+            verify(mWm.mContext).checkPermission(
+                    android.Manifest.permission.MANAGE_ACTIVITY_TASKS,
+                    Binder.getCallingPid(), Binder.getCallingUid());
+        }
+
         ArgumentCaptor<Integer> changedFlags = ArgumentCaptor.forClass(Integer.class);
         ArgumentCaptor<Integer> changedPrivateFlags = ArgumentCaptor.forClass(Integer.class);
         ArgumentCaptor<Integer> flagsValue = ArgumentCaptor.forClass(Integer.class);
