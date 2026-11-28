@@ -1,5 +1,6 @@
 package android.security.trickystore;
 
+import android.os.Build;
 import android.util.Log;
 
 import com.android.internal.org.bouncycastle.asn1.ASN1Boolean;
@@ -15,13 +16,16 @@ import com.android.internal.org.bouncycastle.asn1.DEROctetString;
 import com.android.internal.org.bouncycastle.asn1.DERSequence;
 import com.android.internal.org.bouncycastle.asn1.DERTaggedObject;
 import com.android.internal.org.bouncycastle.asn1.x509.AlgorithmIdentifier;
+import com.android.internal.org.bouncycastle.asn1.x509.AuthorityKeyIdentifier;
 import com.android.internal.org.bouncycastle.asn1.x509.Extension;
+import com.android.internal.org.bouncycastle.asn1.x509.SubjectKeyIdentifier;
 import com.android.internal.org.bouncycastle.cert.X509CertificateHolder;
 import com.android.internal.org.bouncycastle.cert.X509v3CertificateBuilder;
 import com.android.internal.org.bouncycastle.crypto.digests.SHA256Digest;
 import com.android.internal.org.bouncycastle.crypto.params.ECDomainParameters;
 import com.android.internal.org.bouncycastle.crypto.params.ECPrivateKeyParameters;
 import com.android.internal.org.bouncycastle.crypto.params.RSAKeyParameters;
+import com.android.internal.org.bouncycastle.crypto.params.RSAPrivateCrtKeyParameters;
 import com.android.internal.org.bouncycastle.crypto.signers.ECDSASigner;
 import com.android.internal.org.bouncycastle.crypto.signers.RSADigestSigner;
 import com.android.internal.org.bouncycastle.jcajce.provider.asymmetric.ec.BCECPrivateKey;
@@ -36,6 +40,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.PrivateKey;
 import java.security.cert.Certificate;
@@ -44,7 +49,7 @@ import java.security.cert.X509Certificate;
 import java.security.interfaces.ECPrivateKey;
 import java.security.interfaces.RSAPrivateCrtKey;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -92,11 +97,10 @@ public final class CertificateHacker {
             }
             ASN1Sequence teeEnforced = (ASN1Sequence) encodables[7];
 
-            // Attestation-ID (hardware identity) overrides. Empty here: the leaf's
-            // real BRAND/DEVICE/PRODUCT/MANUFACTURER/MODEL tags pass through untouched.
-            // If a Build-spoof subsystem is added later, populate this map (tag -> UTF-8
-            // bytes) and the drop/re-add logic below keeps the certified identity and the
-            // GMS-visible Build fields in agreement.
+            // Attestation-ID (hardware identity) overrides, keyed by KeyMint tag
+            // number. The leaf's real BRAND/DEVICE/PRODUCT/MANUFACTURER/MODEL tags are
+            // replaced with the process's (possibly spoofed) Build values so the
+            // certified identity and the GMS-visible Build fields stay in agreement.
             Map<Integer, byte[]> attestationIdOverrides = getAttestationIdOverrides();
 
             ASN1EncodableVector vector = new ASN1EncodableVector();
@@ -179,6 +183,21 @@ public final class CertificateHacker {
                 String oidString = oid.toString();
                 if (oidString.equals(CertificateGenerator.ATTESTATION_OID.getId())) {
                     builder.addExtension(hackedExtension);
+                } else if (oidString.equals(Extension.authorityKeyIdentifier.getId())) {
+                    X509CertificateHolder issuerHolder = new X509CertificateHolder(
+                            keybox.certificates.get(0).getEncoded());
+                    Extension subjectKeyId =
+                            issuerHolder.getExtension(Extension.subjectKeyIdentifier);
+                    byte[] issuerKeyId = subjectKeyId != null
+                            ? SubjectKeyIdentifier.getInstance(
+                                    subjectKeyId.getParsedValue()).getKeyIdentifier()
+                            : MessageDigest.getInstance("SHA-1").digest(
+                                    issuerHolder.getSubjectPublicKeyInfo()
+                                            .getPublicKeyData().getBytes());
+                    builder.addExtension(Extension.authorityKeyIdentifier,
+                            leafHolder.getExtension(
+                                    Extension.authorityKeyIdentifier).isCritical(),
+                            new AuthorityKeyIdentifier(issuerKeyId));
                 } else {
                     builder.addExtension(leafHolder.getExtension(
                         new ASN1ObjectIdentifier(oidString)));
@@ -225,7 +244,11 @@ public final class CertificateHacker {
             return new ECContentSigner(sigAlgId, keyParam);
         } else if (privateKey instanceof RSAPrivateCrtKey) {
             RSAPrivateCrtKey rsaKey = (RSAPrivateCrtKey) privateKey;
-            RSAKeyParameters keyParam = new RSAKeyParameters(true, rsaKey.getModulus(), rsaKey.getPrivateExponent());
+            RSAKeyParameters keyParam = new RSAPrivateCrtKeyParameters(
+                    rsaKey.getModulus(), rsaKey.getPublicExponent(),
+                    rsaKey.getPrivateExponent(), rsaKey.getPrimeP(),
+                    rsaKey.getPrimeQ(), rsaKey.getPrimeExponentP(),
+                    rsaKey.getPrimeExponentQ(), rsaKey.getCrtCoefficient());
             return new RSAContentSigner(sigAlgId, keyParam);
         }
 
@@ -313,15 +336,27 @@ public final class CertificateHacker {
      * Hardware-identity (attestation-ID) overrides, keyed by KeyMint tag number
      * (710 BRAND, 711 DEVICE, 712 PRODUCT, 716 MANUFACTURER, 717 MODEL).
      *
-     * This build has no Build-spoof subsystem, so the map is empty and the leaf's
-     * real identity tags pass through unchanged. To integrate one later, return a
-     * populated map here (tag -> UTF-8 bytes); hackCertificateChain() already drops
-     * the originals for any tag present in this map and hackAttestExtension() re-adds
-     * the override, so the attestation cert and the GMS-visible Build fields stay
-     * consistent with no other changes.
+     * PlayIntegritySpoofService spoofs the Build fields in the GMS process, so a
+     * re-signed hardware leaf must carry that same identity or the attestation
+     * cert and the GMS-visible Build fields would disagree. Each tag is overridden
+     * with the process's (possibly spoofed) Build value; empty values are left
+     * alone so the hardware identity passes through unchanged for those tags.
      */
     private static Map<Integer, byte[]> getAttestationIdOverrides() {
-        return Collections.emptyMap();
+        Map<Integer, byte[]> overrides = new HashMap<>();
+        putIdentityOverride(overrides, 710, Build.BRAND);
+        putIdentityOverride(overrides, 711, Build.DEVICE);
+        putIdentityOverride(overrides, 712, Build.PRODUCT);
+        putIdentityOverride(overrides, 716, Build.MANUFACTURER);
+        putIdentityOverride(overrides, 717, Build.MODEL);
+        return overrides;
+    }
+
+    private static void putIdentityOverride(Map<Integer, byte[]> overrides, int tag, String value) {
+        if (value == null || value.isEmpty()) {
+            return;
+        }
+        overrides.put(tag, value.getBytes(StandardCharsets.UTF_8));
     }
 
     private static Extension hackAttestExtension(

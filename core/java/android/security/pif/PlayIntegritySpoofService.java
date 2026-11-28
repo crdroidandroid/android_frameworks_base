@@ -190,6 +190,11 @@ public final class PlayIntegritySpoofService {
     private volatile boolean mSpoofPhotos = false;
     private volatile boolean mDebug = false;
 
+    /** Build fields that have a *_FOR_ATTESTATION twin read by KeyMint attestation. */
+    private static final String[] ATTESTATION_ID_KEYS = {
+        "MANUFACTURER", "BRAND", "DEVICE", "PRODUCT", "MODEL"
+    };
+
     private final Map<String, String> mBuildFields = new ConcurrentHashMap<>();
     private final Map<String, String> mSystemProps = new ConcurrentHashMap<>();
 
@@ -287,6 +292,16 @@ public final class PlayIntegritySpoofService {
             String fingerprint = mBuildFields.get("FINGERPRINT");
             if (fingerprint != null && !fingerprint.isEmpty()) {
                 expandFingerprint(fingerprint);
+            }
+
+            mBuildFields.put("DEVICE_INITIAL_SDK_INT",
+                    resolveDeviceInitialSdk(mBuildFields.get("DEVICE"), mDeviceInitialSdkInt));
+
+            for (String key : ATTESTATION_ID_KEYS) {
+                String value = mBuildFields.get(key);
+                if (value != null && !value.isEmpty()) {
+                    mBuildFields.put(key + "_FOR_ATTESTATION", value);
+                }
             }
 
             if (mBuildFields.isEmpty() && mSystemProps.isEmpty()) {
@@ -580,7 +595,18 @@ public final class PlayIntegritySpoofService {
         putPropIfPresent(props, "ro.product.name", mBuildFields.get("PRODUCT"));
         putPropIfPresent(props, "ro.product.brand", mBuildFields.get("BRAND"));
         putPropIfPresent(props, "ro.product.model", mBuildFields.get("MODEL"));
-        putPropIfPresent(props, "ro.build.version.security_patch", mBuildFields.get("SECURITY_PATCH"));
+        putPropIfPresent(props, "ro.product.manufacturer", mBuildFields.get("MANUFACTURER"));
+        putPropIfPresent(props, "ro.product.vendor.manufacturer", mBuildFields.get("MANUFACTURER"));
+        putPropIfPresent(props, "ro.product.vendor.brand", mBuildFields.get("BRAND"));
+        putPropIfPresent(props, "ro.product.vendor.device", mBuildFields.get("DEVICE"));
+        putPropIfPresent(props, "ro.product.vendor.name", mBuildFields.get("PRODUCT"));
+        putPropIfPresent(props, "ro.product.vendor.model", mBuildFields.get("MODEL"));
+        String securityPatch = mBuildFields.get("SECURITY_PATCH");
+        if (securityPatch != null) {
+            putPropIfPresent(props, "ro.build.version.security_patch", securityPatch);
+            putPropIfPresent(props, "ro.vendor.build.security_patch", securityPatch);
+            putPropIfPresent(props, "ro.system.build.security_patch", securityPatch);
+        }
 
         if (props.isEmpty()) return;
 
@@ -864,11 +890,12 @@ public final class PlayIntegritySpoofService {
                 return true;
             }
 
-            if (field.getType() != String.class) {
+            Object newValue = coerceFieldValue(field.getType(), value, fieldName);
+            if (newValue == null) {
                 return false;
             }
 
-            setStaticField(field, value);
+            setStaticField(field, newValue);
 
             if (mVerboseLogs > 0 || mDebug) {
                 Log.d(TAG + "/Java:" + logSuffix, "[" + fieldName + "]: " + oldValue + " -> " + value);
@@ -878,6 +905,22 @@ public final class PlayIntegritySpoofService {
             Log.e(TAG, "Failed to spoof " + fieldName + ": " + e);
             return false;
         }
+    }
+
+    private Object coerceFieldValue(Class<?> type, String value, String fieldName) {
+        if (type == String.class) return value;
+        try {
+            if (type == int.class) return Integer.parseInt(value);
+            if (type == long.class) return Long.parseLong(value);
+            if (type == boolean.class) return Boolean.parseBoolean(value);
+        } catch (NumberFormatException e) {
+            Log.w(TAG, "Couldn't convert '" + value + "' to " + type.getSimpleName()
+                    + " for " + fieldName);
+            return null;
+        }
+        if (mVerboseLogs > 1) Log.d(TAG, "Unsupported Build field type for "
+                + fieldName + ": " + type.getSimpleName());
+        return null;
     }
 
     private boolean hasField(Class<?> clazz, String fieldName) {

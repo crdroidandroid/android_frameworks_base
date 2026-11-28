@@ -720,7 +720,9 @@ public class TrickyStoreService {
         } catch (Exception e) {
             // A failed probe is not proof of a damaged TEE. Unsupported attestation
             // or unavailable provisioning may produce the same failure.
-            Log.w(TAG, "Attested key generation probe unavailable", e);
+            Throwable cause = e;
+            while (cause.getCause() != null) cause = cause.getCause();
+            Log.w(TAG, "Hardware attestation unavailable, falling back to keybox: " + cause);
             return true;
         } finally {
             if (ks != null) {
@@ -755,8 +757,10 @@ public class TrickyStoreService {
             if (XPOSED_PACKAGES.contains(pkg)) continue;
             Mode mode = mPackageModes.get(pkg);
             if (mode == Mode.SKIP) continue;
-            if (mode == Mode.GENERATE) return true;
-            if (mode == Mode.AUTO && isTeeBroken()) return true;
+            // GENERATE needs a real keybox to sign the software certificate; without
+            // one the fallback would emit a key that chains to nothing.
+            if (mode == Mode.GENERATE) return hasKeyboxes();
+            if (mode == Mode.AUTO && hasKeyboxes() && isTeeBroken()) return true;
         }
         return false;
     }
@@ -844,6 +848,7 @@ public class TrickyStoreService {
     }
 
     public boolean hasKeyboxes() {
+        maybeRefreshKeyBox();
         return mKeyBoxManager.hasKeyboxes();
     }
 
