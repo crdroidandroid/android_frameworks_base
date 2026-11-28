@@ -41,7 +41,6 @@ import com.android.axion.platform.AxPlatformClient
 import com.android.settingslib.bluetooth.CachedBluetoothDevice
 import com.android.settingslib.bluetooth.LocalBluetoothManager
 import com.android.systemui.dagger.SysUISingleton
-import com.android.systemui.statusbar.connectivity.AccessPointController
 import com.android.systemui.statusbar.connectivity.NetworkController
 import com.android.systemui.statusbar.phone.ManagedProfileController
 import com.android.systemui.statusbar.policy.BatteryController
@@ -56,7 +55,6 @@ import com.android.systemui.statusbar.policy.RotationLockController
 import com.android.systemui.screenrecord.ScreenRecordUxController
 import com.android.systemui.statusbar.policy.SecurityController
 import com.android.systemui.statusbar.policy.ZenModeController
-import com.android.wifitrackerlib.WifiEntry
 import lineageos.app.ProfileManager
 import lineageos.hardware.LineageHardwareManager
 import lineageos.providers.LineageSettings
@@ -67,7 +65,6 @@ class AxPlatformFeatureController @Inject constructor(
     private val context: Context,
     private val stateManager: AxPlatformStateManager,
     private val networkController: NetworkController,
-    private val accessPointController: AccessPointController,
     private val bluetoothController: BluetoothController,
     private val hotspotController: HotspotController,
     private val flashlightController: FlashlightController,
@@ -106,8 +103,6 @@ class AxPlatformFeatureController @Inject constructor(
 
     private val screenshotHelper = ScreenshotHelper(context)
     private val screenshotHandler = Handler(Looper.getMainLooper())
-
-    var latestAccessPoints: List<WifiEntry> = emptyList()
 
     val supportedFeatures: Array<String> by lazy {
         buildList {
@@ -413,10 +408,6 @@ class AxPlatformFeatureController @Inject constructor(
 
     fun performAction(feature: String, param: String) {
         when (feature) {
-            AxPlatformClient.ACTION_WIFI_CONNECT ->
-                latestAccessPoints
-                    .find { it.getKey() == param || it.getTitle() == param }
-                    ?.let { accessPointController.connect(it) }
             AxPlatformClient.ACTION_BT_CONNECT ->
                 getAllBluetoothDevices().find { it.getAddress() == param }?.let {
                     if (it.isConnected()) it.disconnect() else it.connect(true)
