@@ -21,37 +21,27 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.res.Configuration
 import android.database.ExecutorContentObserver
 import android.hardware.SensorPrivacyManager
 import android.hardware.usb.UsbManager
-import android.media.MediaMetadata
-import android.media.session.PlaybackState
 import android.nfc.NfcAdapter
 import android.os.Bundle
 import android.os.RemoteException
 import android.os.UserHandle
 import android.provider.Settings
-import android.util.Log
 import com.android.axion.platform.AxPlatformClient
-import com.android.settingslib.bluetooth.LocalBluetoothManager
 import com.android.systemui.broadcast.BroadcastDispatcher
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.util.settings.SecureSettings
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.dagger.qualifiers.Main
-import com.android.systemui.media.NotificationMediaManager
-import com.android.systemui.plugins.statusbar.StatusBarStateController
 import com.android.systemui.screenrecord.ScreenRecordUxController
-import com.android.systemui.statusbar.StatusBarState
-import com.android.systemui.statusbar.connectivity.AccessPointController
 import com.android.systemui.statusbar.connectivity.MobileDataIndicators
 import com.android.systemui.statusbar.connectivity.NetworkController
 import com.android.systemui.statusbar.connectivity.SignalCallback
 import com.android.systemui.statusbar.connectivity.WifiIndicators
 import com.android.systemui.statusbar.phone.ManagedProfileController
-import com.android.systemui.statusbar.pipeline.battery.domain.interactor.BatteryInteractor
 import com.android.systemui.statusbar.policy.BatteryController
 import com.android.systemui.statusbar.policy.BluetoothController
 import com.android.systemui.statusbar.policy.ConfigurationController
@@ -59,23 +49,17 @@ import com.android.systemui.statusbar.policy.DataSaverController
 import com.android.systemui.statusbar.policy.FlashlightController
 import com.android.systemui.statusbar.policy.HotspotController
 import com.android.systemui.statusbar.policy.IndividualSensorPrivacyController
-import com.android.systemui.statusbar.policy.KeyguardStateController
 import com.android.systemui.statusbar.policy.LocationController
-import com.android.systemui.statusbar.policy.NextAlarmController
 import com.android.systemui.statusbar.policy.RotationLockController
 import com.android.systemui.statusbar.policy.CastController
 import com.android.systemui.statusbar.policy.CastDevice
 import com.android.systemui.statusbar.policy.SecurityController
 import com.android.systemui.statusbar.policy.ZenModeController
-import com.android.wifitrackerlib.WifiEntry
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import lineageos.app.ProfileManager
 import lineageos.hardware.LineageHardwareManager
 import lineageos.providers.LineageSettings
@@ -86,7 +70,6 @@ import javax.inject.Inject
 class AxPlatformObservers @Inject constructor(
     private val context: Context,
     @Main private val mainExecutor: Executor,
-    @Main private val mainDispatcher: CoroutineDispatcher,
     @Background private val bgDispatcher: CoroutineDispatcher,
     @Application private val scope: CoroutineScope,
     private val broadcastDispatcher: BroadcastDispatcher,
@@ -94,7 +77,6 @@ class AxPlatformObservers @Inject constructor(
     private val stateManager: AxPlatformStateManager,
     private val featureController: AxPlatformFeatureController,
     private val networkController: NetworkController,
-    private val accessPointController: AccessPointController,
     private val bluetoothController: BluetoothController,
     private val hotspotController: HotspotController,
     private val flashlightController: FlashlightController,
@@ -103,13 +85,7 @@ class AxPlatformObservers @Inject constructor(
     private val batteryController: BatteryController,
     private val zenModeController: ZenModeController,
     private val dataSaverController: DataSaverController,
-    private val localBluetoothManager: LocalBluetoothManager?,
-    private val notificationMediaManager: NotificationMediaManager,
-    private val nextAlarmController: NextAlarmController,
     private val configurationController: ConfigurationController,
-    private val statusBarStateController: StatusBarStateController,
-    private val keyguardStateController: KeyguardStateController,
-    private val batteryInteractor: BatteryInteractor,
     private val sensorPrivacyController: IndividualSensorPrivacyController,
     private val managedProfileController: ManagedProfileController,
     private val securityController: SecurityController,
@@ -118,10 +94,6 @@ class AxPlatformObservers @Inject constructor(
 ) {
 
     private val resolver: ContentResolver = context.contentResolver
-    private var lastMediaState = -1
-    private var lastMediaTrack: String? = null
-    private var lastMediaArtist: String? = null
-    private var lastMediaPackage: String? = null
     private var lastMobileDataEnabled: Boolean? = null
 
     private val wifiStateFlow = MutableSharedFlow<Bundle>(
@@ -148,7 +120,6 @@ class AxPlatformObservers @Inject constructor(
         registerControllerCallbacks()
         registerSettingsObservers()
         registerNfc()
-        registerBatteryFlow()
         registerSensorPrivacy()
         registerWorkProfile()
         registerUsbTether()
@@ -161,7 +132,7 @@ class AxPlatformObservers @Inject constructor(
         registerProfiles()
         registerSmartPixels()
         registerScreenRecord()
-        registerAmbientIndication()
+        broadcastDarkMode()
     }
 
     private fun registerControllerCallbacks() {
@@ -174,12 +145,7 @@ class AxPlatformObservers @Inject constructor(
         batteryController.addCallback(batteryCallback)
         zenModeController.addCallback(zenCallback)
         dataSaverController.addCallback(dataSaverCallback)
-        notificationMediaManager.addCallback(mediaListener)
-        nextAlarmController.addCallback(nextAlarmCallback)
         configurationController.addCallback(configurationListener)
-        statusBarStateController.addCallback(dozeCallback)
-        keyguardStateController.addCallback(keyguardCallback)
-        accessPointController.addAccessPointCallback(accessPointCallback)
         securityController.addCallback(vpnCallback)
         castController.addCallback(castCallback)
     }
@@ -236,31 +202,6 @@ class AxPlatformObservers @Inject constructor(
                 stateManager.broadcastBool(AxPlatformClient.FEATURE_NFC, nfcAdapter.isEnabled)
             }
         }, IntentFilter(NfcAdapter.ACTION_ADAPTER_STATE_CHANGED))
-    }
-
-    private fun registerBatteryFlow() {
-        scope.launch {
-            combine(
-                batteryInteractor.level,
-                batteryInteractor.isPluggedIn,
-                batteryInteractor.isCharging,
-                batteryInteractor.powerSave,
-                batteryInteractor.batteryTimeRemainingEstimate
-            ) { level, pluggedIn, charging, powerSave, estimate ->
-                Bundle().apply {
-                    putInt("level", level ?: -1)
-                    putBoolean("isPluggedIn", pluggedIn)
-                    putBoolean("isCharging", charging)
-                    putBoolean("powerSave", powerSave)
-                    putString("batteryTimeRemainingEstimate", estimate?.toString() ?: "")
-                }
-            }.flowOn(bgDispatcher).collect { bundle ->
-                withContext(mainDispatcher) {
-                    bundle.putBoolean("wireless", batteryController.isWirelessCharging)
-                    stateManager.broadcastState(AxPlatformClient.KEY_BATTERY, bundle)
-                }
-            }
-        }
     }
 
     private fun registerSensorPrivacy() {
@@ -394,32 +335,6 @@ class AxPlatformObservers @Inject constructor(
                 )
             }
         }
-    }
-
-    private val accessPointCallback = object : AccessPointController.AccessPointCallback {
-        override fun onAccessPointsChanged(accessPoints: List<WifiEntry>) {
-            featureController.latestAccessPoints = accessPoints.toList()
-            val networks = ArrayList<Bundle>()
-            accessPoints.forEach { ap ->
-                if (ap.getLevel() != -1) {
-                    networks.add(Bundle().apply {
-                        putString("title", ap.getTitle())
-                        putString("key", ap.getKey())
-                        putBoolean("isConnected",
-                            ap.getConnectedState() == WifiEntry.CONNECTED_STATE_CONNECTED)
-                        putBoolean("isSaved", ap.isSaved())
-                        putInt("level", ap.getLevel())
-                        putInt("security", ap.getSecurity())
-                    })
-                }
-            }
-            stateManager.broadcastState(AxPlatformClient.KEY_WIFI_SCAN, Bundle().apply {
-                putParcelableArrayList("networks", networks)
-            })
-        }
-
-        override fun onSettingsActivityTriggered(intent: Intent?) {}
-        override fun onWifiScan(isScan: Boolean) {}
     }
 
     private fun getAllBluetoothDevices() = featureController.getAllBluetoothDevices()
@@ -593,115 +508,15 @@ class AxPlatformObservers @Inject constructor(
         }
     }
 
-    private val mediaListener = object : NotificationMediaManager.MediaListener {
-        override fun onPrimaryMetadataOrStateChanged(
-            metadata: MediaMetadata?,
-            @PlaybackState.State state: Int
-        ) {
-            val isPlaying = state == PlaybackState.STATE_PLAYING
-            val packageName = notificationMediaManager.mediaNotificationKey
-                ?.split("|")?.getOrNull(1) ?: ""
-            val track = metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
-                ?: metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: ""
-            val artist = metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: ""
-
-            if (state == lastMediaState && track == lastMediaTrack
-                && artist == lastMediaArtist && packageName == lastMediaPackage) return
-
-            lastMediaState = state
-            lastMediaTrack = track
-            lastMediaArtist = artist
-            lastMediaPackage = packageName
-
-            stateManager.broadcastState(AxPlatformClient.KEY_MEDIA, Bundle().apply {
-                putString("track", track)
-                putString("artist", artist)
-                putString("album", metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: "")
-                putBoolean("isPlaying", isPlaying)
-                putInt("state", state)
-                putLong("duration", metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L)
-                putString("packageName", packageName)
-            })
-        }
-    }
-
-    private val nextAlarmCallback = NextAlarmController.NextAlarmChangeCallback { alarm ->
-        if (alarm != null) {
-            stateManager.broadcastState(AxPlatformClient.KEY_ALARM, Bundle().apply {
-                putLong("triggerTime", alarm.triggerTime)
-                putString("packageName", alarm.showIntent?.creatorPackage ?: "")
-            })
-        } else {
-            stateManager.broadcastState(AxPlatformClient.KEY_ALARM, Bundle())
-        }
-    }
-
     private val configurationListener = object : ConfigurationController.ConfigurationListener {
-        override fun onConfigChanged(newConfig: Configuration) = exportConfigInfo(newConfig)
-        override fun onDensityOrFontScaleChanged() = exportConfigInfo(null)
-        override fun onUiModeChanged() {
-            exportConfigInfo(null)
-            val config = context.resources.configuration
-            stateManager.broadcastBool(
-                AxPlatformClient.FEATURE_DARK_MODE,
-                AxPlatformFeatureController.isDarkMode(config)
-            )
-        }
-        override fun onThemeChanged() = exportConfigInfo(null)
-        override fun onLocaleListChanged() = exportConfigInfo(null)
-        override fun onLayoutDirectionChanged(isLayoutRtl: Boolean) = exportConfigInfo(null)
-        override fun onOrientationChanged(orientation: Int) = exportConfigInfo(null)
+        override fun onUiModeChanged() = broadcastDarkMode()
     }
 
-    private fun exportConfigInfo(config: Configuration?) {
-        val currentConfig = config ?: context.resources.configuration
-        stateManager.broadcastState(AxPlatformClient.KEY_CONFIG, Bundle().apply {
-            putInt("uiMode", currentConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK)
-            putBoolean("isDarkMode", AxPlatformFeatureController.isDarkMode(currentConfig))
-            putInt("orientation", currentConfig.orientation)
-            putFloat("fontScale", currentConfig.fontScale)
-            putInt("densityDpi", currentConfig.densityDpi)
-            putInt("smallestScreenWidthDp", currentConfig.smallestScreenWidthDp)
-            putInt("screenWidthDp", currentConfig.screenWidthDp)
-            putInt("screenHeightDp", currentConfig.screenHeightDp)
-            putString("locale", currentConfig.locales.get(0)?.toLanguageTag() ?: "")
-            putInt("layoutDirection", currentConfig.layoutDirection)
-        })
-    }
-
-    private val dozeCallback = object : StatusBarStateController.StateListener {
-        override fun onStateChanged(newState: Int) = exportKeyguardInfo()
-        override fun onDozingChanged(isDozing: Boolean) = exportDozeInfo()
-        override fun onPulsingChanged(pulsing: Boolean) = exportDozeInfo()
-        override fun onDozeAmountChanged(linear: Float, eased: Float) = exportDozeInfo()
-    }
-
-    private val keyguardCallback = object : KeyguardStateController.Callback {
-        override fun onKeyguardGoingAwayChanged() = exportKeyguardInfo()
-        override fun onKeyguardShowingChanged() = exportKeyguardInfo()
-    }
-
-    private fun exportKeyguardInfo() {
-        val state = statusBarStateController.state
-        stateManager.broadcastState(AxPlatformClient.KEY_KEYGUARD, Bundle().apply {
-            putInt("state", state)
-            putBoolean("isKeyguard", state == StatusBarState.KEYGUARD)
-            putBoolean("isUnlocked", state == StatusBarState.SHADE)
-            putBoolean("isShadeLocked", state == StatusBarState.SHADE_LOCKED)
-            putBoolean("isShowing", keyguardStateController.isShowing)
-            putBoolean("isGoingAway", keyguardStateController.isKeyguardGoingAway)
-        })
-    }
-
-    private fun exportDozeInfo() {
-        val aodEnabled = stateManager.getState(AxPlatformClient.FEATURE_AOD).getBoolean("enabled", false)
-        stateManager.broadcastState(AxPlatformClient.KEY_DOZE, Bundle().apply {
-            putBoolean("isDozing", statusBarStateController.isDozing)
-            putBoolean("isPulsing", statusBarStateController.isPulsing)
-            putFloat("dozeAmount", statusBarStateController.dozeAmount)
-            putBoolean("aodEnabled", aodEnabled)
-            putBoolean("isAodPowerSave", batteryController.isAodPowerSave)
-        })
+    private fun broadcastDarkMode() {
+        stateManager.broadcastBool(
+            AxPlatformClient.FEATURE_DARK_MODE,
+            AxPlatformFeatureController.isDarkMode(context.resources.configuration)
+        )
     }
 
     private fun registerCaffeine() {
@@ -860,43 +675,5 @@ class AxPlatformObservers @Inject constructor(
                 putBoolean("starting", starting)
             }
         )
-    }
-
-    private fun registerAmbientIndication() {
-        val filter = IntentFilter().apply {
-            addAction(ACTION_AMBIENT_SHOW)
-            addAction(ACTION_AMBIENT_EXPAND)
-            addAction(ACTION_AMBIENT_HIDE)
-        }
-        context.registerReceiverAsUser(
-            object : BroadcastReceiver() {
-                override fun onReceive(ctx: Context, intent: Intent) {
-                    val action = intent.action ?: return
-                    val bundle = Bundle().apply {
-                        putString("action", action)
-                        intent.extras?.let { putAll(it) }
-                    }
-                    stateManager.broadcastState(AxPlatformClient.KEY_NOW_PLAYING, bundle)
-                }
-            },
-            UserHandle.ALL,
-            filter,
-            PERMISSION_AMBIENT_INDICATION,
-            null,
-            Context.RECEIVER_EXPORTED,
-        )
-    }
-
-    companion object {
-        private const val TAG = "AxPlatformObservers"
-
-        private const val ACTION_AMBIENT_SHOW =
-            "com.google.android.ambientindication.action.AMBIENT_INDICATION_SHOW"
-        private const val ACTION_AMBIENT_EXPAND =
-            "com.google.android.ambientindication.action.AMBIENT_INDICATION_EXPAND"
-        private const val ACTION_AMBIENT_HIDE =
-            "com.google.android.ambientindication.action.AMBIENT_INDICATION_HIDE"
-        private const val PERMISSION_AMBIENT_INDICATION =
-            "com.google.android.ambientindication.permission.AMBIENT_INDICATION"
     }
 }
