@@ -592,6 +592,10 @@ private fun ContentScope.Clock(
     textColor: Color? = null,
 ) {
     val layoutDirection = LocalLayoutDirection.current
+    val clockOrigin =
+        remember(layoutDirection) {
+            TransformOrigin(if (layoutDirection == LayoutDirection.Ltr) 0f else 1f, 0.5f)
+        }
 
     ElementWithValues(
         key = ShadeHeader.Elements.Clock,
@@ -647,14 +651,7 @@ private fun ContentScope.Clock(
                         .graphicsLayer {
                             scaleX = animatedScale
                             scaleY = animatedScale
-                            transformOrigin =
-                                TransformOrigin(
-                                    when (layoutDirection) {
-                                        LayoutDirection.Ltr -> 0f
-                                        LayoutDirection.Rtl -> 1f
-                                    },
-                                    0.5f,
-                                )
+                            transformOrigin = clockOrigin
                         }
                         .thenIf(onClick != null) { Modifier.clickable { onClick?.invoke() } },
             )
