@@ -79,7 +79,7 @@ public class BluetoothControllerImpl implements BluetoothController, BluetoothCa
     private int mConnectionState = BluetoothAdapter.STATE_DISCONNECTED;
     private boolean mAudioProfileOnly;
     private boolean mIsActive;
-    private int mBatteryLevel;
+    private volatile int mBatteryLevel = BluetoothDevice.BATTERY_LEVEL_UNKNOWN;
 
     private final H mHandler;
     private int mState;
@@ -331,6 +331,10 @@ public class BluetoothControllerImpl implements BluetoothController, BluetoothCa
 
     @Override
     public int getBatteryLevel() {
+        return mBatteryLevel;
+    }
+
+    private int fetchBatteryLevel() {
         synchronized (mConnectedDevices) {
             if (mConnectedDevices.isEmpty()) {
                 return BluetoothDevice.BATTERY_LEVEL_UNKNOWN;
@@ -346,7 +350,7 @@ public class BluetoothControllerImpl implements BluetoothController, BluetoothCa
     }
 
     private void updateBattery() {
-        int batteryLevel = getBatteryLevel();
+        int batteryLevel = fetchBatteryLevel();
         if (batteryLevel != mBatteryLevel) {
             mBatteryLevel = batteryLevel;
             mHandler.sendEmptyMessage(H.MSG_STATE_CHANGED);
