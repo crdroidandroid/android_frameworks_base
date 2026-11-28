@@ -67,6 +67,7 @@ import lineageos.hardware.LineageHardwareManager
 import lineageos.providers.LineageSettings
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 @SysUISingleton
@@ -344,12 +345,15 @@ class AxPlatformObservers @Inject constructor(
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val bluetoothExecutor = Executors.newSingleThreadExecutor()
-    private var pendingBluetoothEnabled: Boolean? = null
+    @Volatile private var pendingBluetoothEnabled = false
+    private val bluetoothBroadcastQueued = AtomicBoolean(false)
 
     private val bluetoothBroadcastRunnable = Runnable {
-        val enabled = pendingBluetoothEnabled ?: return@Runnable
-        pendingBluetoothEnabled = null
-        bluetoothExecutor.execute { broadcastBluetoothStateInternal(enabled) }
+        if (!bluetoothBroadcastQueued.compareAndSet(false, true)) return@Runnable
+        bluetoothExecutor.execute {
+            bluetoothBroadcastQueued.set(false)
+            broadcastBluetoothStateInternal(pendingBluetoothEnabled)
+        }
     }
 
     private val bluetoothCallback = object : BluetoothController.Callback {
