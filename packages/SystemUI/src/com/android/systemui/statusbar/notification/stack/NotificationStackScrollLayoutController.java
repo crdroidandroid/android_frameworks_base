@@ -321,6 +321,7 @@ public class NotificationStackScrollLayoutController implements Dumpable {
     private float mMaxAlphaForUnhide = 1.0f;
     private float mMaxAlphaForRebind = 1.0f;
     private float mMaxAlphaFromView = 1.0f;
+    private float mMaxAlphaForQsExpand = 1.0f;
 
     /**
      * Maximum alpha when to and from or sitting idle on the glanceable hub. Will be 1.0f when the
@@ -1467,6 +1468,15 @@ public class NotificationStackScrollLayoutController implements Dumpable {
         updateAlpha();
     }
 
+    /** Max alpha while QS is being expanded directly from the status bar. */
+    public void setMaxAlphaForQsExpand(float alpha) {
+        if (mMaxAlphaForQsExpand == alpha) {
+            return;
+        }
+        mMaxAlphaForQsExpand = alpha;
+        updateAlpha();
+    }
+
     /**
      * Max alpha for rebind.
      *
@@ -1505,6 +1515,7 @@ public class NotificationStackScrollLayoutController implements Dumpable {
             newAlpha = Math.min(newAlpha, mMaxAlphaForRebind);
             newAlpha = Math.min(newAlpha, mMaxAlphaForGlanceableHub);
             newAlpha = Math.min(newAlpha, mMaxAlphaForKeyguard);
+            newAlpha = Math.min(newAlpha, mMaxAlphaForQsExpand);
             mView.setAlpha(newAlpha);
         }
     }
@@ -1962,6 +1973,7 @@ public class NotificationStackScrollLayoutController implements Dumpable {
         pw.println("mMaxAlphaFromView=" + mMaxAlphaFromView);
         pw.println("mMaxAlphaForUnhide=" + mMaxAlphaForUnhide);
         pw.println("mMaxAlphaForRebind=" + mMaxAlphaForRebind);
+        pw.println("mMaxAlphaForQsExpand=" + mMaxAlphaForQsExpand);
         pw.println("mMaxAlphaForGlanceableHub=" + mMaxAlphaForGlanceableHub);
         pw.println("mMaxAlphaForKeyguard=" + mMaxAlphaForKeyguard);
         pw.println("mMaxAlphaForKeyguardSource=" + mMaxAlphaForKeyguardSource);
