@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitEachGesture
+import android.os.SystemClock
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -140,8 +141,30 @@ fun AxDynamicBarChip(
                     var direction = 0
                     var totalDx = 0f
                     var canceled = false
+                    val longPressAt = down.uptimeMillis + viewConfiguration.longPressTimeoutMillis
                     while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val canLongPress =
+                            direction == 0 && !currentMinimized.value &&
+                                currentState.value?.notificationAlert == null &&
+                                currentState.value?.event is IslandEvent.Media
+                        val event =
+                            if (canLongPress) {
+                                val left = longPressAt - SystemClock.uptimeMillis()
+                                withTimeoutOrNull(left.coerceAtLeast(0L)) {
+                                    awaitPointerEvent(PointerEventPass.Initial)
+                                }
+                            } else {
+                                awaitPointerEvent(PointerEventPass.Initial)
+                            }
+                        if (event == null) {
+                            viewModel.openMediaAppFromChip(view)
+                            // The rest of the gesture belongs to the long-press.
+                            do {
+                                val rest = awaitPointerEvent(PointerEventPass.Initial)
+                                rest.changes.forEach { it.consume() }
+                            } while (rest.changes.any { it.pressed })
+                            break
+                        }
                         val change = event.changes.firstOrNull { it.id == pointerId } ?: break
                         val dx = change.position.x - start.x
                         val dy = change.position.y - start.y

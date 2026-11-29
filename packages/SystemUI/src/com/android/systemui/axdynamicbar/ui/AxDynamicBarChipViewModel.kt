@@ -109,6 +109,15 @@ constructor(
         }
     }
 
+    /** Long-pressing the media chip opens its player. */
+    fun openMediaAppFromChip(view: View) {
+        if (hapticsEnabled.value) {
+            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        }
+        if (isExpanded.value) statusBarExpansion.collapse()
+        interactor.openMediaApp()
+    }
+
     val keyguardBatteryInfo: StateFlow<KeyguardBatteryInfo> =
         combine(
             batteryInteractor.level,
