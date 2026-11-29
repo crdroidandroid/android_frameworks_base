@@ -84,6 +84,10 @@ class GameStateDispatcher {
     }
 
     private void startGameSession(String packageName) {
+        startGameSession(packageName, UserHandle.USER_CURRENT);
+    }
+
+    void startGameSession(String packageName, int userId) {
         if (packageName == null) {
             return;
         }
@@ -92,10 +96,9 @@ class GameStateDispatcher {
                 .putExtra(EXTRA_PACKAGE_NAME, packageName);
         try {
             final ComponentName result = mActivityManager.startService(null, intent, null, false,
-                    mContext.getOpPackageName(), mContext.getAttributionTag(),
-                    UserHandle.USER_CURRENT);
-            if (result == null) {
-                Slog.w(TAG, "GameSpace session service not found");
+                    mContext.getOpPackageName(), mContext.getAttributionTag(), userId);
+            if (!GAME_SPACE_SESSION_COMPONENT.equals(result)) {
+                Slog.w(TAG, "GameSpace session start was not accepted: " + result);
             }
         } catch (RemoteException | RuntimeException e) {
             Slog.w(TAG, "Failed to start GameSpace session", e);
@@ -103,11 +106,36 @@ class GameStateDispatcher {
     }
 
     private void stopGameSession() {
+        stopGameSession(UserHandle.USER_CURRENT);
+    }
+
+    void restartGameSession(String packageName, int userId) {
+        if (packageName == null) {
+            return;
+        }
+        // A persistent process's START_NOT_STICKY session can remain in AMS's restart
+        // list with restartDelay == 0. A normal start then only queues an intent.
+        // Stopping this unbound session tears down that record and forcibly unschedules
+        // its restarter before we start a fresh session for the still-active game.
+        // The separate read-only query service remains bound throughout.
+        if (stopGameSession(userId)) {
+            startGameSession(packageName, userId);
+        }
+    }
+
+    private boolean stopGameSession(int userId) {
         final Intent intent = new Intent().setComponent(GAME_SPACE_SESSION_COMPONENT);
         try {
-            mActivityManager.stopService(null, intent, null, UserHandle.USER_CURRENT);
+            final int result = mActivityManager.stopService(null, intent, null, userId);
+            if (result < 0) {
+                Slog.w(TAG, "GameSpace session stop was denied for user " + userId);
+                return false;
+            }
+            // Zero means there is no existing session record; a fresh start is still valid.
+            return true;
         } catch (RemoteException | RuntimeException e) {
             Slog.w(TAG, "Failed to stop GameSpace session", e);
+            return false;
         }
     }
 

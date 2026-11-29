@@ -856,6 +856,9 @@ public class PhoneWindowManager implements WindowManagerPolicy {
 
     private ThreeFingersSwipeListener mThreeFingersSwipe;
     private volatile boolean mThreeFingersSwipeHasAction;
+    // Runtime only. Never write the user's configured three-finger action for game sessions.
+    private volatile boolean mThreeFingersGameSuppressed;
+    private volatile int mThreeFingersGestureGeneration;
 
     private PocketManager mPocketManager;
     private PocketLock mPocketLock;
@@ -3697,6 +3700,21 @@ public class PhoneWindowManager implements WindowManagerPolicy {
         }
     }
 
+    @Override
+    public void setGameSpaceThreeFingerSuppressed(boolean suppressed, int userId) {
+        mHandler.post(() -> {
+            // Discard results from a query issued before a foreground-user switch.
+            synchronized (mLock) {
+                if (mCurrentUserId != userId || mThreeFingersGameSuppressed == suppressed) {
+                    return;
+                }
+                mThreeFingersGameSuppressed = suppressed;
+                mThreeFingersGestureGeneration++;
+            }
+            updatePointerEventListeners();
+        });
+    }
+
     private void updatePointerEventListeners() {
         if (Thread.holdsLock(mLock)) {
             Slog.wtf(TAG, "updatePointerEventListeners called with mLock held");
@@ -3717,7 +3735,8 @@ public class PhoneWindowManager implements WindowManagerPolicy {
             }
 
             if (mThreeFingersSwipe != null) {
-                final boolean threeFingersEnabled = mThreeFingersSwipeHasAction;
+                final boolean threeFingersEnabled = mThreeFingersSwipeHasAction
+                        && !mThreeFingersGameSuppressed;
                 if (threeFingersEnabled != mThreeFingersSwipeRegistered) {
                     mThreeFingersSwipe.setEnabled(threeFingersEnabled);
                     mThreeFingersSwipeRegistered = threeFingersEnabled;
@@ -7069,9 +7088,11 @@ public class PhoneWindowManager implements WindowManagerPolicy {
         mThreeFingersSwipe = new ThreeFingersSwipeListener(mContext, new ThreeFingersSwipeListener.Callbacks() {
             @Override
             public void onSwipeThreeFingers() {
+                final int generation = mThreeFingersGestureGeneration;
                 mHandler.post(() -> {
                     final Action action = mThreeFingersSwipeAction;
-                    if (action == null || action == Action.NOTHING) {
+                    if (generation != mThreeFingersGestureGeneration || mThreeFingersGameSuppressed
+                            || action == null || action == Action.NOTHING) {
                         return;
                     }
                     long now = SystemClock.uptimeMillis();
@@ -7590,7 +7611,12 @@ public class PhoneWindowManager implements WindowManagerPolicy {
 
     @Override
     public void setCurrentUserLw(int newUserId) {
-        mCurrentUserId = newUserId;
+        synchronized (mLock) {
+            mCurrentUserId = newUserId;
+            mThreeFingersGameSuppressed = false;
+            mThreeFingersGestureGeneration++;
+        }
+        mHandler.post(this::updatePointerEventListeners);
         if (mKeyguardDelegate != null) {
             mKeyguardDelegate.setCurrentUser(newUserId);
         }

@@ -1256,4 +1256,7 @@ public interface WindowManagerPolicy extends WindowManagerPolicyConstants {
      * @return {@code true} if the key will be handled globally.
      */
     boolean isGlobalKey(int keyCode);
+
+    /** In-process only: apply the queried GameSpace state for the foreground user. */
+    default void setGameSpaceThreeFingerSuppressed(boolean suppressed, int userId) {}
 }
