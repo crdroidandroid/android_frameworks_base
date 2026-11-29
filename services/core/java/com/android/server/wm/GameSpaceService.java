@@ -17,6 +17,7 @@ package com.android.server.wm;
 
 import static android.app.WindowConfiguration.WINDOWING_MODE_FREEFORM;
 
+import android.app.ActivityManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -37,6 +38,9 @@ public final class GameSpaceService extends SystemService {
     private final GamePackageHandler mGamePackageHandler;
     private final ServiceThread mThread;
     private final Handler mHandler;
+    private final GameSpaceThreeFingerController mThreeFingerController;
+    private int mCurrentUserId;
+    private boolean mOverlayActive;
 
     private boolean mStarted;
     private String mCurrentGame;
@@ -50,6 +54,15 @@ public final class GameSpaceService extends SystemService {
         mGameListManager = new GameListManager(context);
         mGameStateDispatcher = new GameStateDispatcher(context);
         mGamePackageHandler = new GamePackageHandler(context, mGameListManager, mHandler);
+        mThreeFingerController = new GameSpaceThreeFingerController(context, mHandler, restart -> {
+            if (mOverlayActive && mCurrentGame != null) {
+                if (restart) {
+                    mGameStateDispatcher.restartGameSession(mCurrentGame, mCurrentUserId);
+                } else {
+                    mGameStateDispatcher.startGameSession(mCurrentGame, mCurrentUserId);
+                }
+            }
+        });
     }
 
     @Override
@@ -60,8 +73,34 @@ public final class GameSpaceService extends SystemService {
     @Override
     public void onBootPhase(int phase) {
         if (phase == PHASE_ACTIVITY_MANAGER_READY) {
-            startGameSpace();
+            mHandler.post(() -> {
+                mCurrentUserId = ActivityManager.getCurrentUser();
+                startGameSpace();
+            });
         }
+    }
+
+    @Override
+    public void onUserSwitching(TargetUser from, TargetUser to) {
+        final int userId = to.getUserIdentifier();
+        mHandler.post(() -> {
+            mOverlayActive = false;
+            mCurrentGame = null;
+            cancelPendingBoost();
+            mCurrentUserId = userId;
+            mThreeFingerController.setSession(userId, null);
+            mGameListManager.loadGameList();
+            mGameListManager.loadDeniedList();
+        });
+    }
+
+    @Override
+    public void onUserUnlocked(TargetUser user) {
+        mHandler.post(() -> {
+            if (user.getUserIdentifier() == mCurrentUserId && mOverlayActive) {
+                mThreeFingerController.setSession(mCurrentUserId, mCurrentGame);
+            }
+        });
     }
 
     public void onAppFocusChanged(ActivityRecord record, Task task) {
@@ -118,6 +157,7 @@ public final class GameSpaceService extends SystemService {
             return;
         }
         mStarted = true;
+        mThreeFingerController.start();
         mGamePackageHandler.registerPackageReceiver();
         mGameListManager.registerGameListObserver(mHandler);
         mGameListManager.addListener(() -> mHandler.post(() -> {
@@ -177,10 +217,14 @@ public final class GameSpaceService extends SystemService {
             mPendingBoost = () -> mGameStateDispatcher.boostGame(true);
             mHandler.postDelayed(mPendingBoost, BOOST_DELAY_MS);
         }
+        mOverlayActive = true;
         mGameStateDispatcher.dispatchGameState(true, currentGame);
+        mThreeFingerController.setSession(mCurrentUserId, currentGame);
     }
 
     private void stopOverlay() {
+        mOverlayActive = false;
+        mThreeFingerController.setSession(mCurrentUserId, null);
         cancelPendingBoost();
         mGameStateDispatcher.dispatchGameState(false, null);
         mGameStateDispatcher.boostGame(false);
