@@ -104,4 +104,7 @@
 
     <!-- Biometric view -->
     <dimen name="biometric_indicator_above_margin_bottom">8dp</dimen>
+
+    <!-- Dual shade -->
+    <dimen name="dual_shade_notifications_top_margin">12dp</dimen>
 </resources>
