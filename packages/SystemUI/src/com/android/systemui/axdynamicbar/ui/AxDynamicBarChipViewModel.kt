@@ -99,6 +99,8 @@ constructor(
 
     val cardStyle: StateFlow<Int> = interactor.settings.cardStyle
 
+    val lyricsKeepScreenOn: StateFlow<Boolean> = interactor.settings.lyricsKeepScreenOn
+
     val shadeColorStyle: StateFlow<Int> = interactor.settings.shadeColorStyle
 
     fun performTapHaptic(view: View) {

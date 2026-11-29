@@ -36,6 +36,38 @@ data class EventBehavior(
     val autoShowsIsland: Boolean = true,
 )
 
+data class LyricWord(val beginMs: Long, val endMs: Long, val text: String)
+
+/** One line; [words] cover [text] in order when the source times each word. */
+data class LyricLine(
+    val timeMs: Long,
+    val text: String,
+    val words: List<LyricWord> = emptyList(),
+    val translation: String? = null,
+)
+
+/** Synced lyrics of one track. Compared by identity, so media updates stay cheap. */
+class MediaLyrics(val track: String, val artist: String, val lines: List<LyricLine>) {
+    val hasWordTiming: Boolean = lines.any { it.words.isNotEmpty() }
+
+    /** Index of the line sung at [positionMs], or -1 before the first one. */
+    fun indexAt(positionMs: Long): Int {
+        var lo = 0
+        var hi = lines.size - 1
+        var found = -1
+        while (lo <= hi) {
+            val mid = (lo + hi) ushr 1
+            if (lines[mid].timeMs <= positionMs) {
+                found = mid
+                lo = mid + 1
+            } else {
+                hi = mid - 1
+            }
+        }
+        return found
+    }
+}
+
 sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<IslandEvent> {
 
     open val behavior: EventBehavior
@@ -76,6 +108,7 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
         val customActions: List<MediaCustomAction> = emptyList(),
         val appIcon: Drawable? = null,
         val packageName: String = "",
+        val lyrics: MediaLyrics? = null,
     ) : IslandEvent(priority = MEDIA_PLAYING_PRIORITY, id = "media") {
         override val priority: Int
             get() = if (isPlaying) MEDIA_PLAYING_PRIORITY else MEDIA_PAUSED_PRIORITY

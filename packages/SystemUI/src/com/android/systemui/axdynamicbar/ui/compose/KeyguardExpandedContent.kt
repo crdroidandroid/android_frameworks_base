@@ -397,6 +397,11 @@ private fun KeyguardMediaPanel(event: IslandEvent.Media, interactor: IslandActio
                 }
             }
 
+            if (event.lyrics != null) {
+                Spacer(Modifier.height(SpaceLg))
+                MediaLyricLines(event, OnCardText, OnCardSecondary, centered = true)
+            }
+
             Spacer(Modifier.height(SpaceLg))
 
             // An inner well rather than a second opaque card: it sits on the frosted panel, so a

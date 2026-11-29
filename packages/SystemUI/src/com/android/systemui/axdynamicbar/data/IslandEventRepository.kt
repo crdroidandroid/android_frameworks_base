@@ -8,6 +8,7 @@ import com.android.systemui.axdynamicbar.data.source.AppTrackingIslandManager
 import com.android.systemui.axdynamicbar.data.source.BiometricIslandManager
 import com.android.systemui.axdynamicbar.data.source.ConnectivityIslandManager
 import com.android.systemui.axdynamicbar.data.source.ForegroundAppTracker
+import com.android.systemui.axdynamicbar.data.source.LyricsIslandManager
 import com.android.systemui.axdynamicbar.data.source.MediaIslandManager
 import com.android.systemui.axdynamicbar.data.source.NotificationIslandManager
 import com.android.systemui.axdynamicbar.data.source.SmartspaceIslandManager
@@ -33,6 +34,7 @@ class IslandEventRepository
 @Inject
 constructor(
     val media: MediaIslandManager,
+    val lyrics: LyricsIslandManager,
     val connectivity: ConnectivityIslandManager,
     val system: SystemIslandManager,
     val notification: NotificationIslandManager,
@@ -96,7 +98,10 @@ constructor(
         listenersStarted = true
         Log.d(TAG, "Starting event listeners")
         syncDisabledTypes()
-        if (isTypeEnabled("media")) media.startListening()
+        if (isTypeEnabled("media")) {
+            media.startListening()
+            lyrics.startListening(media.mediaEvent)
+        }
         if (isTypeEnabled("bluetooth")) connectivity.startBluetooth()
         if (isTypeEnabled("hotspot")) connectivity.startHotspot()
         if (isTypeEnabled("vpn")) connectivity.startVpn()
@@ -116,6 +121,7 @@ constructor(
         listenersStarted = false
         Log.d(TAG, "Stopping event listeners")
         media.stopListening()
+        lyrics.stopListening()
         connectivity.stopListening()
         system.stopListening()
         notification.stopListening()
@@ -130,8 +136,13 @@ constructor(
         if (!listenersStarted) return
         syncDisabledTypes()
 
-        if (isTypeEnabled("media")) media.startListening()
-        else media.stopListening()
+        if (isTypeEnabled("media")) {
+            media.startListening()
+            lyrics.startListening(media.mediaEvent)
+        } else {
+            media.stopListening()
+            lyrics.stopListening()
+        }
 
         if (isTypeEnabled("bluetooth")) connectivity.startBluetooth()
         else connectivity.stopBluetooth()
@@ -202,9 +213,14 @@ constructor(
                     bio?.takeIf { isTypeEnabled("biometric_unlock") },
                 )
         }
+        val mediaWithLyrics =
+            combine(media.mediaEvent, lyrics.lyrics) { m, l ->
+                if (m == null || l == null || l.track != m.track || l.artist != m.artist) m
+                else m.copy(lyrics = l)
+            }
         val midGroup =
             combine(
-                media.mediaEvent,
+                mediaWithLyrics,
                 connectivity.bluetoothEvent,
                 connectivity.hotspotEvent,
                 system.chargingEvent,

@@ -154,6 +154,10 @@ internal fun MediaCard(event: IslandEvent.Media, interactor: IslandActions) {
                 MediaTransport(event, interactor, accent)
             }
 
+            if (event.lyrics != null) {
+                MediaLyricLines(event, OnCardText, OnCardSecondary)
+            }
+
             if (event.duration > 0L) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

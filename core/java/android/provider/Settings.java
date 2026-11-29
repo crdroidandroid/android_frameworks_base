@@ -14942,6 +14942,38 @@ public final class Settings {
         public static final String AX_DYNAMIC_BAR_CARD_STYLE = "ax_dynamic_bar_card_style";
 
         /**
+         * Whether the Dynamic Bar expanded media card shows synced lyrics
+         * @hide
+         */
+        public static final String AX_DYNAMIC_BAR_LYRICS = "ax_dynamic_bar_lyrics";
+
+        /**
+         * Lyric servers the Dynamic Bar asks before LRCLIB, as semicolon separated https URLs
+         * @hide
+         */
+        public static final String AX_DYNAMIC_BAR_LYRICS_SOURCES = "ax_dynamic_bar_lyrics_sources";
+
+        /**
+         * Language of Dynamic Bar lyrics: 0 original, 1 romanized, 2 translated to English
+         * @hide
+         */
+        public static final String AX_DYNAMIC_BAR_LYRICS_LANGUAGE = "ax_dynamic_bar_lyrics_language";
+
+        /**
+         * Whether Dynamic Bar lyrics may be translated online when no on-device translator exists
+         * @hide
+         */
+        public static final String AX_DYNAMIC_BAR_LYRICS_ONLINE_TRANSLATION =
+                "ax_dynamic_bar_lyrics_online_translation";
+
+        /**
+         * Whether the screen stays on while the Dynamic Bar expanded card shows lyrics
+         * @hide
+         */
+        public static final String AX_DYNAMIC_BAR_LYRICS_KEEP_SCREEN_ON =
+                "ax_dynamic_bar_lyrics_keep_screen_on";
+
+        /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
          *

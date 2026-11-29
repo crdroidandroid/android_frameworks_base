@@ -66,6 +66,7 @@ import com.android.systemui.axdynamicbar.shared.ProvideIslandHaptics
 import com.android.systemui.axdynamicbar.shared.SpaceLg
 import com.android.systemui.axdynamicbar.ui.compose.ExpandedIslandContent
 import com.android.systemui.axdynamicbar.ui.compose.NotificationAlertCard
+import com.android.systemui.axdynamicbar.ui.compose.ProvideLyricsKeepScreenOn
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Main
@@ -204,7 +205,9 @@ constructor(
                     ProvideIslandCardStyle(viewModel.cardStyle, viewModel.shadeColorStyle) {
                         IslandCardTheme {
                             ProvideIslandHaptics(viewModel.hapticsEnabled) {
-                                OverlayContent(viewModel, statusBarTop, hasCutout)
+                                ProvideLyricsKeepScreenOn(viewModel.lyricsKeepScreenOn) {
+                                    OverlayContent(viewModel, statusBarTop, hasCutout)
+                                }
                             }
                         }
                     }

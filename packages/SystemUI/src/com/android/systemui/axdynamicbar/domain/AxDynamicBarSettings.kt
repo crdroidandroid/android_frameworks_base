@@ -34,6 +34,16 @@ class AxDynamicBarSettings @Inject constructor(
         const val KEY_CHIP_MORPH = Settings.Secure.AX_DYNAMIC_BAR_CHIP_MORPH
         const val KEY_CENTER_ISLAND = Settings.Secure.AX_DYNAMIC_BAR_CENTER_ISLAND
         const val KEY_CARD_STYLE = Settings.Secure.AX_DYNAMIC_BAR_CARD_STYLE
+        const val KEY_LYRICS = Settings.Secure.AX_DYNAMIC_BAR_LYRICS
+        const val KEY_LYRICS_SOURCES = Settings.Secure.AX_DYNAMIC_BAR_LYRICS_SOURCES
+        const val KEY_LYRICS_LANGUAGE = Settings.Secure.AX_DYNAMIC_BAR_LYRICS_LANGUAGE
+        const val KEY_LYRICS_ONLINE_TRANSLATION =
+            Settings.Secure.AX_DYNAMIC_BAR_LYRICS_ONLINE_TRANSLATION
+        const val KEY_LYRICS_KEEP_SCREEN_ON = Settings.Secure.AX_DYNAMIC_BAR_LYRICS_KEEP_SCREEN_ON
+
+        const val LYRICS_ORIGINAL = 0
+        const val LYRICS_ROMANIZED = 1
+        const val LYRICS_ENGLISH = 2
         const val KEY_SHADE_COLOR_STYLE = Settings.Secure.SHADE_COLOR_STYLE
     }
 
@@ -60,6 +70,21 @@ class AxDynamicBarSettings @Inject constructor(
 
     private val _cardStyle = MutableStateFlow(0)
     val cardStyle: StateFlow<Int> = _cardStyle.asStateFlow()
+
+    private val _lyricsEnabled = MutableStateFlow(true)
+    val lyricsEnabled: StateFlow<Boolean> = _lyricsEnabled.asStateFlow()
+
+    private val _lyricsSources = MutableStateFlow<List<String>>(emptyList())
+    val lyricsSources: StateFlow<List<String>> = _lyricsSources.asStateFlow()
+
+    private val _lyricsLanguage = MutableStateFlow(LYRICS_ORIGINAL)
+    val lyricsLanguage: StateFlow<Int> = _lyricsLanguage.asStateFlow()
+
+    private val _lyricsOnlineTranslation = MutableStateFlow(false)
+    val lyricsOnlineTranslation: StateFlow<Boolean> = _lyricsOnlineTranslation.asStateFlow()
+
+    private val _lyricsKeepScreenOn = MutableStateFlow(false)
+    val lyricsKeepScreenOn: StateFlow<Boolean> = _lyricsKeepScreenOn.asStateFlow()
 
     private val _shadeColorStyle = MutableStateFlow(0)
     val shadeColorStyle: StateFlow<Int> = _shadeColorStyle.asStateFlow()
@@ -149,6 +174,25 @@ class AxDynamicBarSettings @Inject constructor(
             UserHandle.USER_ALL,
         )
         secureSettings.registerContentObserverForUserSync(
+            KEY_LYRICS,
+            false,
+            settingsObserver,
+            UserHandle.USER_ALL,
+        )
+        for (key in listOf(
+            KEY_LYRICS_SOURCES,
+            KEY_LYRICS_LANGUAGE,
+            KEY_LYRICS_ONLINE_TRANSLATION,
+            KEY_LYRICS_KEEP_SCREEN_ON,
+        )) {
+            secureSettings.registerContentObserverForUserSync(
+                key,
+                false,
+                settingsObserver,
+                UserHandle.USER_ALL,
+            )
+        }
+        secureSettings.registerContentObserverForUserSync(
             KEY_SHADE_COLOR_STYLE,
             false,
             settingsObserver,
@@ -181,6 +225,20 @@ class AxDynamicBarSettings @Inject constructor(
             secureSettings.getIntForUser(KEY_CARD_STYLE, 0, UserHandle.USER_CURRENT)
         _shadeColorStyle.value =
             secureSettings.getIntForUser(KEY_SHADE_COLOR_STYLE, 0, UserHandle.USER_CURRENT)
+        _lyricsEnabled.value =
+            secureSettings.getIntForUser(KEY_LYRICS, 1, UserHandle.USER_CURRENT) == 1
+        _lyricsSources.value =
+            secureSettings.getStringForUser(KEY_LYRICS_SOURCES, UserHandle.USER_CURRENT)
+                .orEmpty()
+                .split(';')
+                .map { it.trim() }
+                .filter { it.startsWith("https://", ignoreCase = true) }
+        _lyricsLanguage.value =
+            secureSettings.getIntForUser(KEY_LYRICS_LANGUAGE, LYRICS_ORIGINAL, UserHandle.USER_CURRENT)
+        _lyricsOnlineTranslation.value =
+            secureSettings.getIntForUser(KEY_LYRICS_ONLINE_TRANSLATION, 0, UserHandle.USER_CURRENT) == 1
+        _lyricsKeepScreenOn.value =
+            secureSettings.getIntForUser(KEY_LYRICS_KEEP_SCREEN_ON, 0, UserHandle.USER_CURRENT) == 1
 
         val json = secureSettings.getStringForUser(KEY_EVENTS, UserHandle.USER_CURRENT) ?: ""
         _disabledEventTypes.value =

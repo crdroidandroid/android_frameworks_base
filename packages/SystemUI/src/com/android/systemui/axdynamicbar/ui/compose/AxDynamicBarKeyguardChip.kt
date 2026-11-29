@@ -192,6 +192,7 @@ fun AxDynamicBarKeyguardChip(
         val expandedContent: @Composable (Modifier) -> Unit = { panelModifier ->
             state?.let {
                 IslandCardTheme {
+                  ProvideLyricsKeepScreenOn(viewModel.lyricsKeepScreenOn) {
                     KeyguardExpandedContent(
                         event = it.event,
                         allEvents = it.allEvents,
@@ -200,6 +201,7 @@ fun AxDynamicBarKeyguardChip(
                         hapticsViewModelFactory = viewModel.interactor.sliderHapticsViewModelFactory,
                         panelModifier = panelModifier,
                     )
+                  }
                 }
             }
         }
