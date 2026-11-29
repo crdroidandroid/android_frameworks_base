@@ -82,6 +82,7 @@ constructor(
                 },
                 ConstraintSet.END
             )
+            constrainWidth(R.id.keyguard_weather_area, ConstraintSet.MATCH_CONSTRAINT)
             constrainHeight(R.id.keyguard_weather_area, ConstraintSet.WRAP_CONTENT)
 
             connect(
