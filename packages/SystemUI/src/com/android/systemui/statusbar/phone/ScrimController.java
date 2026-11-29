@@ -917,6 +917,10 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
         if (mNotificationsScrim != null) mNotificationsScrim.setTranslationY(overScrollAmount);
     }
 
+    public void setNotificationsTranslationX(float translationX) {
+        if (mNotificationsScrim != null) mNotificationsScrim.setTranslationX(translationX);
+    }
+
     /**
      * Current state of the QuickSettings when pulling it from the top.
      *
