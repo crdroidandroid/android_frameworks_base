@@ -14,6 +14,8 @@ import com.android.systemui.statusbar.chips.ui.viewmodel.Formatter as ChipFormat
 import com.android.systemui.statusbar.chips.ui.viewmodel.toFormatter
 import com.android.systemui.util.time.SystemClock
 import com.android.systemui.util.time.SystemClockImpl
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -229,6 +231,8 @@ private fun AospChipPillIcon(
     val isScreenRec = event.active.key == "ScreenRecord"
     when {
         !animated -> iconContent()
+        // Shake only while the call has no timer yet, that is ringing or connecting.
+        isCall && !isIconOnly -> iconContent()
         isCall -> {
             val transition = rememberInfiniteTransition(label = "aosp_call_shake")
             val shake by transition.animateFloat(
@@ -242,13 +246,8 @@ private fun AospChipPillIcon(
             }
         }
         isIconOnly -> {
-            val transition = rememberInfiniteTransition(label = "aosp_icononly")
-            val pulseAlpha by transition.animateFloat(
-                initialValue = 1f,
-                targetValue = AlphaDisabled,
-                animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-                label = "aosp_icononly_alpha",
-            )
+            val pulseAlpha by
+                rememberSettlingPulse(1f, AlphaDisabled, 900, FastOutSlowInEasing, rest = 1f)
             Box(modifier = Modifier.size(SizeBadge).graphicsLayer { this.alpha = pulseAlpha }) {
                 iconContent()
             }
@@ -294,15 +293,34 @@ private fun BlinkingDotIcon(color: Color, isAnimating: Boolean = true) {
     }
 }
 
+private const val PULSE_CYCLES = 3
+
+// Plays a few cycles when the chip shows, then rests, so a long-lived chip stops redrawing the
+// status bar.
+@Composable
+private fun rememberSettlingPulse(
+    from: Float,
+    to: Float,
+    durationMs: Int,
+    easing: Easing,
+    rest: Float,
+    reverse: Boolean = true,
+): State<Float> {
+    val value = remember { Animatable(from) }
+    LaunchedEffect(Unit) {
+        val spec = tween<Float>(durationMs, easing = easing)
+        repeat(PULSE_CYCLES) {
+            value.animateTo(to, spec)
+            if (reverse) value.animateTo(from, spec) else value.snapTo(from)
+        }
+        value.animateTo(rest, spec)
+    }
+    return value.asState()
+}
+
 @Composable
 private fun AnimatedTrophyIcon(color: Color) {
-    val transition = rememberInfiniteTransition(label = "trophy")
-    val shimmer by transition.animateFloat(
-        initialValue = 0.6f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "trophy_shimmer",
-    )
+    val shimmer by rememberSettlingPulse(0.6f, 1f, 1200, FastOutSlowInEasing, rest = 1f)
     val cupPath = remember { Path() }
 
     Canvas(modifier = Modifier.size(SizeBadge)) {
@@ -371,15 +389,7 @@ private fun MediaPillIcon(event: IslandEvent.Media, animated: Boolean = true) {
 
 @Composable
 private fun AnimatedHotspotIcon(color: Color) {
-    val transition = rememberInfiniteTransition(label = "hotspot")
-    val sweep by
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 3f,
-            animationSpec =
-                infiniteRepeatable(tween(2000, easing = LinearEasing), RepeatMode.Restart),
-            label = "hotspot_sweep",
-        )
+    val sweep by rememberSettlingPulse(0f, 3f, 2000, LinearEasing, rest = 3f, reverse = false)
     Canvas(modifier = Modifier.size(SizeBadge)) {
         val cx = size.width / 2
         val cy = size.height / 2
@@ -402,15 +412,7 @@ private fun AnimatedHotspotIcon(color: Color) {
 
 @Composable
 private fun AnimatedNowPlayingIcon(color: Color) {
-    val transition = rememberInfiniteTransition(label = "np")
-    val bounce by
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec =
-                infiniteRepeatable(tween(1200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "np_bounce",
-        )
+    val bounce by rememberSettlingPulse(0f, 1f, 1200, FastOutSlowInEasing, rest = 0f)
     Canvas(modifier = Modifier.size(SizeBadge)) {
         val w = size.width
         val h = size.height
@@ -432,15 +434,7 @@ private fun AnimatedNowPlayingIcon(color: Color) {
 
 @Composable
 private fun AnimatedBluetoothIcon(color: Color) {
-    val transition = rememberInfiniteTransition(label = "bt")
-    val alpha by
-        transition.animateFloat(
-            initialValue = 0.5f,
-            targetValue = 1f,
-            animationSpec =
-                infiniteRepeatable(tween(1000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "bt_alpha",
-        )
+    val alpha by rememberSettlingPulse(0.5f, 1f, 1000, FastOutSlowInEasing, rest = 1f)
     Canvas(modifier = Modifier.size(SizeBadge)) {
         val cx = size.width / 2
         val w = size.width
@@ -457,15 +451,7 @@ private fun AnimatedBluetoothIcon(color: Color) {
 
 @Composable
 private fun AnimatedShieldIcon(color: Color) {
-    val transition = rememberInfiniteTransition(label = "shield")
-    val glow by
-        transition.animateFloat(
-            initialValue = 0.5f,
-            targetValue = 1f,
-            animationSpec =
-                infiniteRepeatable(tween(1200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "shield_glow",
-        )
+    val glow by rememberSettlingPulse(0.5f, 1f, 1200, FastOutSlowInEasing, rest = 1f)
     val shieldPath = remember { Path() }
     Canvas(modifier = Modifier.size(SizeBadge)) {
         val w = size.width
