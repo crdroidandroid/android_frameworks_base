@@ -12,11 +12,6 @@ import android.os.Looper
 import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -59,16 +54,19 @@ private const val ACCENT_BLEND = 0.30f
 private val RestLevels = floatArrayOf(0.20f, 0.35f, 0.35f, 0.20f)
 private val BeatSpring = spring<Float>(dampingRatio = 0.50f, stiffness = 280f)
 
-private class BarWave(val min: Float, val max: Float, val durationMs: Int, val delayMs: Int)
+private const val FALLBACK_STEP_MS = 600L
 
-private val FallbackWaves = arrayOf(
-    BarWave(0.22f, 0.88f, 380, 0),
-    BarWave(0.35f, 1.00f, 470, 140),
-    BarWave(0.28f, 0.95f, 340, 70),
-    BarWave(0.18f, 0.82f, 430, 210),
+private class BarRange(val min: Float, val max: Float)
+
+private val FallbackRanges = arrayOf(
+    BarRange(0.22f, 0.88f),
+    BarRange(0.35f, 1.00f),
+    BarRange(0.28f, 0.95f),
+    BarRange(0.18f, 0.82f),
 )
 
-// Follows the output mix; loops a canned wave while no capture data arrives.
+// Follows the output mix. Without capture data the bars step between two levels and let the
+// spring settle, rather than animating every frame.
 @Composable
 internal fun AudioReactiveBars(
     color: Color,
@@ -138,7 +136,17 @@ internal fun AudioReactiveBars(
         }
     }
 
-    val fallback = rememberFallbackWave(active = !capturing)
+    LaunchedEffect(capturing) {
+        if (capturing) return@LaunchedEffect
+        var high = false
+        while (true) {
+            FallbackRanges.forEachIndexed { i, range ->
+                targets[i] = if ((i % 2 == 0) == high) range.max else range.min
+            }
+            high = !high
+            delay(FALLBACK_STEP_MS)
+        }
+    }
 
     Canvas(modifier.size(barWidth * BAR_COUNT + spacing * (BAR_COUNT - 1), maxBarHeight)) {
         val barPx = barWidth.toPx()
@@ -146,7 +154,7 @@ internal fun AudioReactiveBars(
         val maxH = size.height
         val radius = CornerRadius(barPx / 2f)
         for (i in 0 until BAR_COUNT) {
-            val level = (fallback?.get(i)?.value ?: levels[i].value).coerceIn(MIN_LEVEL, 1f)
+            val level = levels[i].value.coerceIn(MIN_LEVEL, 1f)
             val barH = maxH * level
             val top = maxH - barH
             val brush = Brush.verticalGradient(
@@ -157,24 +165,6 @@ internal fun AudioReactiveBars(
             )
             drawRoundRect(brush, Offset(i * stepPx, top), Size(barPx, barH), radius)
         }
-    }
-}
-
-@Composable
-private fun rememberFallbackWave(active: Boolean): List<State<Float>>? {
-    if (!active) return null
-    val transition = rememberInfiniteTransition(label = "bars_fallback")
-    return FallbackWaves.mapIndexed { i, wave ->
-        val rising = i % 2 == 0
-        transition.animateFloat(
-            initialValue = if (rising) wave.min else wave.max,
-            targetValue = if (rising) wave.max else wave.min,
-            animationSpec = infiniteRepeatable(
-                tween(wave.durationMs, wave.delayMs, FastOutSlowInEasing),
-                RepeatMode.Reverse,
-            ),
-            label = "bars_fallback_$i",
-        )
     }
 }
 
