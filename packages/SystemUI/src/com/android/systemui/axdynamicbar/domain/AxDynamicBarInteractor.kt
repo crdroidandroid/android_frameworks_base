@@ -64,6 +64,10 @@ constructor(
 
     private val dismissedEventIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    private val _eventOwnerPackages = MutableStateFlow<Set<String>>(emptySet())
+    /** Apps owning a live event, which close into the island rather than their icon. */
+    val eventOwnerPackages: StateFlow<Set<String>> = _eventOwnerPackages.asStateFlow()
+
     override var onFocusableRequested: ((Boolean) -> Unit)? = null
 
     var onCollapseRequested: (() -> Unit)? = null
@@ -99,6 +103,20 @@ constructor(
     companion object {
         private const val TAG = "AxDynamicBarInteractor"
         private const val NOTIF_ALERT_DURATION_MS = 4500L
+
+        // The app an event speaks for; it steps aside while that app is on screen.
+        private fun IslandEvent.ownerPackage(): String? = when (this) {
+            is IslandEvent.Media -> packageName.ifEmpty { null }
+            is IslandEvent.Notification -> sbn.packageName
+            is IslandEvent.Call -> sbn.packageName
+            is IslandEvent.PromotedOngoing -> sbn.packageName
+            is IslandEvent.Sports -> sbn?.packageName ?: contentIntent?.creatorPackage
+            is IslandEvent.Timer -> contentIntent?.creatorPackage
+            is IslandEvent.Stopwatch -> contentIntent?.creatorPackage
+            is IslandEvent.Alarm -> contentIntent?.creatorPackage
+            is IslandEvent.AudioRecording -> contentIntent?.creatorPackage
+            else -> null
+        }
 
         private fun IslandEvent.Notification.isActiveCall(): Boolean {
             val extras = sbn.notification?.extras ?: return false
@@ -253,8 +271,15 @@ constructor(
                 repository.events,
                 settings.disabledEventTypes,
                 _isOnKeyguard,
-            ) { raw, _, kg ->
-                raw.filter { settings.isEventEnabled(it) } to kg
+                repository.foregroundApp.packages,
+            ) { raw, _, kg, foreground ->
+                val enabled = raw.filter { settings.isEventEnabled(it) }
+                _eventOwnerPackages.value =
+                    if (kg) emptySet()
+                    else enabled.mapNotNullTo(HashSet()) { e ->
+                        e.ownerPackage()?.takeIf { e.id !in dismissedEventIds }
+                    }
+                enabled.filter { it.ownerPackage()?.let { p -> p in foreground && !kg } != true } to kg
             }.collect { (rawEvents, onKeyguard) ->
                 if (!settings.isEnabled.value) return@collect
                 dismissedEventIds.removeAll { id -> rawEvents.none { it.id == id } }
@@ -394,7 +419,10 @@ constructor(
                 repository.smartspace.clearSportsEvent(event.key, event.team1Name, event.team2Name)
                 repository.notification.clearSportsEvent(event.key, event.team1Name, event.team2Name)
             }
-            is IslandEvent.NowPlaying -> repository.smartspace.dismissNowPlaying()
+            is IslandEvent.NowPlaying -> {
+                repository.smartspace.dismissNowPlaying()
+                repository.notification.clearNowPlaying()
+            }
             is IslandEvent.PromotedOngoing ->
                 repository.notification.clearPromotedOngoing(event.sbn.key)
             is IslandEvent.Media -> repository.media.clear()
