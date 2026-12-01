@@ -14257,6 +14257,12 @@ public final class Settings {
         public static final String AMBIENT_PULSE_ENABLED = "ambient_pulse_enabled";
 
         /**
+         * Pulse navigation bar music visualizer
+         * @hide
+         */
+        public static final String NAVIGATION_PULSE_ENABLED = "navigation_pulse_enabled";
+
+        /**
          * @hide
          */
         public static final String PULSE_BAR_COUNT = "pulse_bar_count";
