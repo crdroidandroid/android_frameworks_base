@@ -20,6 +20,7 @@ import android.graphics.Bitmap;
 import android.graphics.Insets;
 import android.graphics.Rect;
 import android.os.Bundle;
+import android.os.IRemoteCallback;
 import android.os.UserHandle;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -212,5 +213,22 @@ interface ISystemUiProxy {
      */
     oneway void onSleepEvent(in MotionEvent event) = 63;
 
-    // Next id = 64
+    /**
+     * Requests the navigation bar pulse surface.
+     */
+    oneway void requestNavbarPulseSurface(IBinder hostToken, int displayId, int width,
+            int height, IRemoteCallback callback) = 64;
+
+    /**
+     * Updates the navigation bar pulse surface.
+     */
+    oneway void updateNavbarPulseSurface(IRemoteCallback callback, int width, int height,
+            int gravity, boolean visible) = 65;
+
+    /**
+     * Releases the navigation bar pulse surface.
+     */
+    oneway void releaseNavbarPulseSurface(IRemoteCallback callback) = 66;
+
+    // Next id = 67
 }
