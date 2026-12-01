@@ -14954,7 +14954,7 @@ public final class Settings {
         public static final String AX_DYNAMIC_BAR_LYRICS_SOURCES = "ax_dynamic_bar_lyrics_sources";
 
         /**
-         * Language of Dynamic Bar lyrics: 0 original, 1 romanized, 2 translated to English
+         * Language of Dynamic Bar lyrics: 0 original, 1 romanized, 2 translated
          * @hide
          */
         public static final String AX_DYNAMIC_BAR_LYRICS_LANGUAGE = "ax_dynamic_bar_lyrics_language";
@@ -14965,6 +14965,13 @@ public final class Settings {
          */
         public static final String AX_DYNAMIC_BAR_LYRICS_ONLINE_TRANSLATION =
                 "ax_dynamic_bar_lyrics_online_translation";
+
+        /**
+         * Language tag Dynamic Bar lyrics are translated into; empty for the system language
+         * @hide
+         */
+        public static final String AX_DYNAMIC_BAR_LYRICS_TRANSLATE_TO =
+                "ax_dynamic_bar_lyrics_translate_to";
 
         /**
          * Whether the screen stays on while the Dynamic Bar expanded card shows lyrics

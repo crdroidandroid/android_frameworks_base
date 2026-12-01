@@ -40,10 +40,11 @@ class AxDynamicBarSettings @Inject constructor(
         const val KEY_LYRICS_ONLINE_TRANSLATION =
             Settings.Secure.AX_DYNAMIC_BAR_LYRICS_ONLINE_TRANSLATION
         const val KEY_LYRICS_KEEP_SCREEN_ON = Settings.Secure.AX_DYNAMIC_BAR_LYRICS_KEEP_SCREEN_ON
+        const val KEY_LYRICS_TRANSLATE_TO = Settings.Secure.AX_DYNAMIC_BAR_LYRICS_TRANSLATE_TO
 
         const val LYRICS_ORIGINAL = 0
         const val LYRICS_ROMANIZED = 1
-        const val LYRICS_ENGLISH = 2
+        const val LYRICS_TRANSLATED = 2
         const val KEY_SHADE_COLOR_STYLE = Settings.Secure.SHADE_COLOR_STYLE
     }
 
@@ -82,6 +83,9 @@ class AxDynamicBarSettings @Inject constructor(
 
     private val _lyricsOnlineTranslation = MutableStateFlow(false)
     val lyricsOnlineTranslation: StateFlow<Boolean> = _lyricsOnlineTranslation.asStateFlow()
+
+    private val _lyricsTranslateTo = MutableStateFlow("")
+    val lyricsTranslateTo: StateFlow<String> = _lyricsTranslateTo.asStateFlow()
 
     private val _lyricsKeepScreenOn = MutableStateFlow(false)
     val lyricsKeepScreenOn: StateFlow<Boolean> = _lyricsKeepScreenOn.asStateFlow()
@@ -184,6 +188,7 @@ class AxDynamicBarSettings @Inject constructor(
             KEY_LYRICS_LANGUAGE,
             KEY_LYRICS_ONLINE_TRANSLATION,
             KEY_LYRICS_KEEP_SCREEN_ON,
+            KEY_LYRICS_TRANSLATE_TO,
         )) {
             secureSettings.registerContentObserverForUserSync(
                 key,
@@ -237,6 +242,10 @@ class AxDynamicBarSettings @Inject constructor(
             secureSettings.getIntForUser(KEY_LYRICS_LANGUAGE, LYRICS_ORIGINAL, UserHandle.USER_CURRENT)
         _lyricsOnlineTranslation.value =
             secureSettings.getIntForUser(KEY_LYRICS_ONLINE_TRANSLATION, 0, UserHandle.USER_CURRENT) == 1
+        _lyricsTranslateTo.value =
+            secureSettings.getStringForUser(KEY_LYRICS_TRANSLATE_TO, UserHandle.USER_CURRENT)
+                .orEmpty()
+                .trim()
         _lyricsKeepScreenOn.value =
             secureSettings.getIntForUser(KEY_LYRICS_KEEP_SCREEN_ON, 0, UserHandle.USER_CURRENT) == 1
 

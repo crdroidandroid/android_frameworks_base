@@ -6,6 +6,7 @@
 package com.android.systemui.axdynamicbar.data.source
 
 import android.content.Context
+import android.icu.util.ULocale
 import android.os.SystemClock
 import android.util.LruCache
 import com.android.systemui.axdynamicbar.data.source.lyrics.HttpLyricsSource
@@ -57,13 +58,14 @@ constructor(
         val track: LyricsTrack,
         val sources: List<String>,
         val language: Int,
+        val target: String,
         val online: Boolean,
     ) {
         val key: String
             get() = "${track.artist}\u0000${track.title}\u0000${sources.joinToString(";")}"
 
         val shownKey: String
-            get() = "$key\u0000$language\u0000$online"
+            get() = "$key\u0000$language\u0000$target\u0000$online"
     }
 
     // A miss is kept with its time, so the track is asked about again after a while.
@@ -87,15 +89,16 @@ constructor(
                         media,
                         settings.lyricsEnabled,
                         settings.lyricsSources,
-                        settings.lyricsLanguage,
+                        combine(settings.lyricsLanguage, settings.lyricsTranslateTo, ::Pair),
                         settings.lyricsOnlineTranslation,
-                    ) { m, on, sources, language, online ->
+                    ) { m, on, sources, (language, translateTo), online ->
                         if (!on || m == null || m.track.isBlank() || m.artist.isBlank()) null
                         else
                             Request(
                                 LyricsTrack(m.packageName, m.track, m.artist, m.duration),
                                 sources,
                                 language,
+                                LyricsLanguage.target(translateTo).toLanguageTag(),
                                 online,
                             )
                     }
@@ -148,8 +151,13 @@ constructor(
             withContext(backgroundDispatcher) {
                 when (request.language) {
                     AxDynamicBarSettings.LYRICS_ROMANIZED -> LyricsLanguage.romanize(lines)
-                    AxDynamicBarSettings.LYRICS_ENGLISH ->
-                        LyricsLanguage.toEnglish(context, lines, request.online)
+                    AxDynamicBarSettings.LYRICS_TRANSLATED ->
+                        LyricsLanguage.translate(
+                            context,
+                            lines,
+                            ULocale.forLanguageTag(request.target),
+                            request.online,
+                        )
                     else -> LyricsLanguage.withoutExtras(lines)
                 }
             } ?: return LyricsLanguage.withoutExtras(lines)

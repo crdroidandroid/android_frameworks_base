@@ -30,8 +30,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 
 /**
- * Puts a romanization or an English translation under each line. English goes through the
- * on-device translation service, and online through Google Translate only when allowed.
+ * Puts a romanization or a translation under each line. Translations go through the on-device
+ * translation service, and online through Google Translate only when allowed.
  */
 internal object LyricsLanguage {
     private const val TAG = "LyricsLanguage"
@@ -69,19 +69,32 @@ internal object LyricsLanguage {
             line.copy(translation = roman?.takeIf { it.isNotEmpty() && it != line.text })
         }
 
+    /** The language tag to translate into: [tag], or the system language when blank. */
+    fun target(tag: String): ULocale {
+        val locale = if (tag.isBlank()) ULocale.getDefault() else ULocale.forLanguageTag(tag)
+        // The translation service matches language codes such as de or zh-Hant, not de-DE.
+        return if (locale.language == "zh" && isTraditional(locale)) ULocale.forLanguageTag("zh-Hant")
+        else ULocale(locale.language)
+    }
+
     /** Null when no translator answered, so the song is tried again next time. */
-    suspend fun toEnglish(context: Context, lines: List<LyricLine>, allowOnline: Boolean): List<LyricLine>? {
+    suspend fun translate(
+        context: Context,
+        lines: List<LyricLine>,
+        target: ULocale,
+        allowOnline: Boolean,
+    ): List<LyricLine>? {
         val texts = lines.map { it.text }
         val sample = texts.filter { it.isNotBlank() }.take(SAMPLE_LINES).joinToString("\n")
         if (sample.isEmpty()) return withoutExtras(lines)
-        val source = detect(context, sample)
-        if (source == "en") return withoutExtras(lines)
+        val source = detect(context, sample, target.language)
+        if (source != null && sameLanguage(ULocale(source), target)) return withoutExtras(lines)
         val translated =
-            source?.let { onDevice(context, ULocale(it), texts) }
-                ?: if (allowOnline) online(source ?: "auto", texts) else null
+            source?.let { onDevice(context, ULocale(it), target, texts) }
+                ?: if (allowOnline) online(source ?: "auto", onlineCode(target), texts) else null
         if (translated == null) {
-            Log.i(TAG, "No English translation for lyrics in ${source ?: "unknown"}")
-            return if (suppliedIsEnglish(lines)) lines else null
+            Log.i(TAG, "No ${target.language} translation for lyrics in ${source ?: "unknown"}")
+            return if (suppliedMatches(lines, target)) lines else null
         }
         return lines.mapIndexed { i, line ->
             val t = translated[i]?.trim()
@@ -89,20 +102,41 @@ internal object LyricsLanguage {
         }
     }
 
-    private fun suppliedIsEnglish(lines: List<LyricLine>): Boolean {
+    // A translation the lyric server sent is kept when it is already in the wanted language.
+    private fun suppliedMatches(lines: List<LyricLine>, target: ULocale): Boolean {
         val sample = lines.mapNotNull { it.translation }.take(SAMPLE_LINES).joinToString("\n")
-        return sample.isNotEmpty() && scriptLanguage(sample) == null && wordGuess(sample) == "en"
+        if (sample.isEmpty()) return false
+        val language = scriptLanguage(sample) ?: wordGuess(sample) ?: return false
+        return language == target.language
     }
 
-    private fun detect(context: Context, sample: String): String? {
+    private fun detect(context: Context, sample: String, target: String): String? {
         val classified = classify(context, sample)
         val guessed = wordGuess(sample)
         if (classified == null) {
-            return guessed ?: scriptLanguage(sample) ?: if (mostlyLatin(sample)) "en" else null
+            // Undecided Latin lyrics are most often English, unless English is the target.
+            return guessed ?: scriptLanguage(sample)
+                ?: if (mostlyLatin(sample) && target != "en") "en" else null
         }
         // The classifier leans on the device language; a clear word lead elsewhere wins.
-        return if (guessed != null && classified == "en" && guessed != "en") guessed else classified
+        return if (guessed != null && guessed != classified && classified == target) guessed
+        else classified
     }
+
+    private fun sameLanguage(a: ULocale, b: ULocale): Boolean =
+        a.language == b.language && (a.language != "zh" || isTraditional(a) == isTraditional(b))
+
+    private fun isTraditional(locale: ULocale): Boolean =
+        locale.script == "Hant" || locale.country in setOf("TW", "HK", "MO")
+
+    // Google Translate names a few languages by older codes.
+    private fun onlineCode(target: ULocale): String =
+        when (target.language) {
+            "zh" -> if (isTraditional(target)) "zh-TW" else "zh-CN"
+            "nb" -> "no"
+            "fil" -> "tl"
+            else -> target.language
+        }
 
     private fun classify(context: Context, sample: String): String? =
         try {
@@ -171,9 +205,13 @@ internal object LyricsLanguage {
                 Character.UnicodeScript.of(it) != Character.UnicodeScript.LATIN
         }
 
-    private suspend fun onDevice(context: Context, source: ULocale, texts: List<String>): List<String?>? {
+    private suspend fun onDevice(
+        context: Context,
+        source: ULocale,
+        target: ULocale,
+        texts: List<String>,
+    ): List<String?>? {
         val manager = context.getSystemService(TranslationManager::class.java) ?: return null
-        val english = ULocale("en")
         try {
             val state =
                 manager
@@ -182,8 +220,8 @@ internal object LyricsLanguage {
                         TranslationSpec.DATA_FORMAT_TEXT,
                     )
                     .firstOrNull {
-                        it.sourceSpec.locale.language == source.language &&
-                            it.targetSpec.locale.language == "en"
+                        sameLanguage(it.sourceSpec.locale, source) &&
+                            sameLanguage(it.targetSpec.locale, target)
                     }
                     ?.state
             when (state) {
@@ -192,7 +230,7 @@ internal object LyricsLanguage {
                 TranslationCapability.STATE_DOWNLOADING,
                 TranslationCapability.STATE_REMOVED_AND_AVAILABLE -> {
                     // The translation service downloads languages from its own settings.
-                    Log.i(TAG, "On-device ${source.language} to English is not downloaded")
+                    Log.i(TAG, "On-device ${source.language} to ${target.language} is not downloaded")
                     return null
                 }
             }
@@ -203,7 +241,7 @@ internal object LyricsLanguage {
         val translationContext =
             TranslationContext.Builder(
                     TranslationSpec(source, TranslationSpec.DATA_FORMAT_TEXT),
-                    TranslationSpec(english, TranslationSpec.DATA_FORMAT_TEXT),
+                    TranslationSpec(target, TranslationSpec.DATA_FORMAT_TEXT),
                 )
                 .build()
         val translator =
@@ -261,7 +299,7 @@ internal object LyricsLanguage {
     }
 
     // Lines go up in batches, each tagged so the reply can be split back into lines.
-    private fun online(source: String, texts: List<String>): List<String?>? {
+    private fun online(source: String, target: String, texts: List<String>): List<String?>? {
         val out = ArrayList<String?>(texts.size)
         var start = 0
         while (start < texts.size) {
@@ -272,16 +310,17 @@ internal object LyricsLanguage {
                 chars += texts[end].length
                 end++
             }
-            out += onlineBatch(source, texts.subList(start, end)) ?: return null
+            out += onlineBatch(source, target, texts.subList(start, end)) ?: return null
             start = end
         }
         return out
     }
 
-    private fun onlineBatch(source: String, texts: List<String>): List<String?>? {
+    private fun onlineBatch(source: String, target: String, texts: List<String>): List<String?>? {
         val payload = texts.mapIndexed { i, t -> "⟦$i⟧ $t" }.joinToString("\n")
         val body =
-            "client=gtx&sl=" + LyricsHttp.encode(source) + "&tl=en&dt=t&q=" +
+            "client=gtx&sl=" + LyricsHttp.encode(source) + "&tl=" + LyricsHttp.encode(target) +
+                "&dt=t&q=" +
                 LyricsHttp.encode(payload)
         val connection = URL(ONLINE_URL).openConnection() as HttpURLConnection
         return try {
