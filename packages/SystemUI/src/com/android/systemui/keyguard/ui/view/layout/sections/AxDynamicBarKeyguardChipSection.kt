@@ -27,7 +27,9 @@ import javax.inject.Inject
 import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val CHIP_ABOVE_LOCK_MARGIN_DP = 12f
 private const val EXPANDED_BOTTOM_PROTECTION_DP = 16f
@@ -44,6 +46,9 @@ private val HIDDEN_VIEW_IDS = listOf(
     R.id.keyguard_weather_area,
     R.id.clock_ls,
 )
+
+// Hidden views come back even if the card never reports that it finished closing.
+private const val RESTORE_TIMEOUT_MS = 1_000L
 
 private fun Float.dpToPx(context: Context): Int =
     (this * context.resources.displayMetrics.density + 0.5f).toInt()
@@ -62,6 +67,7 @@ constructor(
     private var bindHandle: DisposableHandle? = null
     private var expansionHandle: DisposableHandle? = null
     private var enforceAction: Runnable? = null
+    private var viewsHidden = false
 
     override fun addViews(constraintLayout: ConstraintLayout) {
         val tapCatcher = View(context).apply {
@@ -111,10 +117,14 @@ constructor(
             repeatOnLifecycle(Lifecycle.State.CREATED) {
                 val scope = this
                 scope.launch {
-                    viewModel.keyguardExpansion.collapseSettled.collect {
+                    viewModel.isKeyguardExpanded.collectLatest { expanded ->
+                        if (expanded || !viewsHidden) return@collectLatest
+                        withTimeoutOrNull(RESTORE_TIMEOUT_MS) {
+                            viewModel.keyguardExpansion.collapseSettled.first()
+                        }
                         if (!viewModel.keyguardExpansion.isExpanded.value) {
                             applyCollapsedLp(composeView, viewModel.isLowUdfps.value)
-                            setHiddenViewsVisibility(constraintLayout, View.VISIBLE)
+                            restoreHiddenViews(constraintLayout)
                         }
                     }
                 }
@@ -149,6 +159,7 @@ constructor(
         constraintLayout.findViewById<View>(tapCatcherId)?.visibility =
             if (expanded) View.VISIBLE else View.GONE
         if (expanded) {
+            viewsHidden = true
             setHiddenViewsVisibility(constraintLayout, View.INVISIBLE)
             applyExpandedLp(composeView)
         }
@@ -171,6 +182,12 @@ constructor(
             v.alpha = 1f
             if (v.visibility != visibility) v.visibility = visibility
         }
+    }
+
+    private fun restoreHiddenViews(constraintLayout: ConstraintLayout) {
+        if (!viewsHidden) return
+        viewsHidden = false
+        setHiddenViewsVisibility(constraintLayout, View.VISIBLE)
     }
 
     private fun enforceHidden(constraintLayout: ConstraintLayout) {
@@ -197,7 +214,7 @@ constructor(
                 expanded -> {
                     constrainWidth(chipViewId, ConstraintSet.MATCH_CONSTRAINT)
                     constrainHeight(chipViewId, ConstraintSet.MATCH_CONSTRAINT)
-                    connect(chipViewId, ConstraintSet.TOP, ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL, ConstraintSet.BOTTOM)
+                    connect(chipViewId, ConstraintSet.TOP, clockAnchorId(), ConstraintSet.BOTTOM)
                     connect(chipViewId, ConstraintSet.BOTTOM, R.id.device_entry_icon_view, ConstraintSet.TOP, bottomProtectionPx)
                     connect(chipViewId, ConstraintSet.START, ConstraintSet.PARENT_ID, ConstraintSet.START)
                     connect(chipViewId, ConstraintSet.END, ConstraintSet.PARENT_ID, ConstraintSet.END)
@@ -220,12 +237,17 @@ constructor(
         }
     }
 
+    // A custom clock style replaces the plugin clock views, so the card sits below it instead.
+    private fun clockAnchorId(): Int =
+        if (clockInteractor.isCustomClockEnabled.value) R.id.clock_ls
+        else ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL
+
     private fun applyExpandedLp(composeView: View) {
         val lp = composeView.layoutParams as ConstraintLayout.LayoutParams
         val bottomProtectionPx = EXPANDED_BOTTOM_PROTECTION_DP.dpToPx(context)
         lp.width = ConstraintLayout.LayoutParams.MATCH_PARENT
         lp.height = 0
-        lp.topToBottom = ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL
+        lp.topToBottom = clockAnchorId()
         lp.bottomToTop = R.id.device_entry_icon_view
         lp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
         lp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
@@ -273,6 +295,7 @@ constructor(
         expansionHandle = null
         bindHandle?.dispose()
         bindHandle = null
+        restoreHiddenViews(constraintLayout)
         indicationController.setSuppressIndication(false)
         constraintLayout.removeView(chipViewId)
         constraintLayout.removeView(tapCatcherId)
