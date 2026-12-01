@@ -377,6 +377,7 @@ private fun OverlayContent(viewModel: AxDynamicBarChipViewModel, statusBarHeight
     val compactNotifs by viewModel.interactor.settings.compactNotifications.collectAsStateWithLifecycle()
     val morphEnabled by viewModel.chipMorphEnabled.collectAsStateWithLifecycle()
     val chipBounds by viewModel.chipBoundsOnScreen.collectAsStateWithLifecycle()
+    val focusedEventId by viewModel.focusedEventId.collectAsStateWithLifecycle()
 
     val lastAlert = remember { mutableStateOf(notifAlert) }
     LaunchedEffect(notifAlert) {
@@ -476,7 +477,8 @@ private fun OverlayContent(viewModel: AxDynamicBarChipViewModel, statusBarHeight
             contentAlignment = Alignment.TopCenter,
         ) {
             chipState?.let { state ->
-                val filtered = expandableEvents
+                val filtered = focusedEventId?.let { id -> expandableEvents.filter { it.id == id } }
+                    ?: expandableEvents
                 if (filtered.isEmpty()) return@let
                 Box(
                     modifier =
