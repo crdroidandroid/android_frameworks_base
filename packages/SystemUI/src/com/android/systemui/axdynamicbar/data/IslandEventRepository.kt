@@ -7,6 +7,8 @@ import com.android.systemui.axdynamicbar.data.source.AospChipIslandManager
 import com.android.systemui.axdynamicbar.data.source.AppTrackingIslandManager
 import com.android.systemui.axdynamicbar.data.source.BiometricIslandManager
 import com.android.systemui.axdynamicbar.data.source.ConnectivityIslandManager
+import com.android.systemui.axdynamicbar.data.source.ForegroundAppTracker
+import com.android.systemui.axdynamicbar.data.source.LyricsIslandManager
 import com.android.systemui.axdynamicbar.data.source.MediaIslandManager
 import com.android.systemui.axdynamicbar.data.source.NotificationIslandManager
 import com.android.systemui.axdynamicbar.data.source.SmartspaceIslandManager
@@ -32,6 +34,7 @@ class IslandEventRepository
 @Inject
 constructor(
     val media: MediaIslandManager,
+    val lyrics: LyricsIslandManager,
     val connectivity: ConnectivityIslandManager,
     val system: SystemIslandManager,
     val notification: NotificationIslandManager,
@@ -40,6 +43,7 @@ constructor(
     val biometric: BiometricIslandManager,
     val smartspace: SmartspaceIslandManager,
     val aospChip: AospChipIslandManager,
+    val foregroundApp: ForegroundAppTracker,
     private val settings: AxDynamicBarSettings,
     @Application private val applicationScope: CoroutineScope,
 ) {
@@ -94,7 +98,10 @@ constructor(
         listenersStarted = true
         Log.d(TAG, "Starting event listeners")
         syncDisabledTypes()
-        if (isTypeEnabled("media")) media.startListening()
+        if (isTypeEnabled("media")) {
+            media.startListening()
+            lyrics.startListening(media.mediaEvent)
+        }
         if (isTypeEnabled("bluetooth")) connectivity.startBluetooth()
         if (isTypeEnabled("hotspot")) connectivity.startHotspot()
         if (isTypeEnabled("vpn")) connectivity.startVpn()
@@ -102,6 +109,7 @@ constructor(
         if (isTypeEnabled("ringer")) system.startRinger()
         if (isTypeEnabled("clipboard")) system.startClipboard()
         notification.startListening()
+        foregroundApp.startListening()
         if (isTypeEnabled("app_switch")) appTracking.startListening()
         if (isTypeEnabled("torch")) torch.startListening()
         if (isTypeEnabled("biometric_unlock")) biometric.startListening()
@@ -113,11 +121,13 @@ constructor(
         listenersStarted = false
         Log.d(TAG, "Stopping event listeners")
         media.stopListening()
+        lyrics.stopListening()
         connectivity.stopListening()
         system.stopListening()
         notification.stopListening()
         torch.stopListening()
         appTracking.stopListening()
+        foregroundApp.stopListening()
         biometric.stopListening()
         smartspace.stopListening()
     }
@@ -126,8 +136,13 @@ constructor(
         if (!listenersStarted) return
         syncDisabledTypes()
 
-        if (isTypeEnabled("media")) media.startListening()
-        else media.stopListening()
+        if (isTypeEnabled("media")) {
+            media.startListening()
+            lyrics.startListening(media.mediaEvent)
+        } else {
+            media.stopListening()
+            lyrics.stopListening()
+        }
 
         if (isTypeEnabled("bluetooth")) connectivity.startBluetooth()
         else connectivity.stopBluetooth()
@@ -163,15 +178,19 @@ constructor(
         val sportsGroup = combine(
             smartspace.sportsEvents,
             notification.sportsEvents,
-        ) { qlSports, notifSports ->
+        ) { ssSports, notifSports ->
             if (!isTypeEnabled("sports")) emptyList()
-            else qlSports + notifSports.filter { ns ->
-                qlSports.none { qs ->
-                    qs.team1Name.equals(ns.team1Name, ignoreCase = true) &&
-                        qs.team2Name.equals(ns.team2Name, ignoreCase = true)
+            else ssSports + notifSports.filter { ns ->
+                ssSports.none { ss ->
+                    ss.team1Name.equals(ns.team1Name, ignoreCase = true) &&
+                        ss.team2Name.equals(ns.team2Name, ignoreCase = true)
                 }
             }
         }
+        val nowPlayingSource = combine(
+            smartspace.nowPlayingEvent,
+            notification.nowPlayingEvent,
+        ) { ambient, notif -> ambient ?: notif }
         val promotedGroup = combine(
             notification.promotedOngoingEvents,
             sportsGroup,
@@ -194,9 +213,14 @@ constructor(
                     bio?.takeIf { isTypeEnabled("biometric_unlock") },
                 )
         }
+        val mediaWithLyrics =
+            combine(media.mediaEvent, lyrics.lyrics) { m, l ->
+                if (m == null || l == null || l.track != m.track || l.artist != m.artist) m
+                else m.copy(lyrics = l)
+            }
         val midGroup =
             combine(
-                media.mediaEvent,
+                mediaWithLyrics,
                 connectivity.bluetoothEvent,
                 connectivity.hotspotEvent,
                 system.chargingEvent,
@@ -231,7 +255,7 @@ constructor(
                 lowGroupA,
                 appTracking.appSwitchEvent,
                 notification.audioRecordingEvent,
-                smartspace.nowPlayingEvent,
+                nowPlayingSource,
             ) { a, appSwitch, audioRec, nowPlaying ->
                 a + listOfNotNull(
                     appSwitch?.takeIf { isTypeEnabled("app_switch") },
@@ -261,7 +285,14 @@ constructor(
                     it is IslandEvent.PromotedOngoing &&
                         (it.sbn.key in aosp.notificationKeys || it.sbn.isMediaNotification())
                 }
-            high + transientFiltered + promotedFiltered + indication + aosp.events
+            val callKeys = high.mapNotNullTo(HashSet()) { (it as? IslandEvent.Call)?.sbn?.key }
+            val aospFiltered =
+                if (callKeys.isEmpty()) {
+                    aosp.events
+                } else {
+                    aosp.events.filterNot { it.active.notificationKey in callKeys }
+                }
+            high + transientFiltered + promotedFiltered + indication + aospFiltered
         }
 
         return allEvents.map { events ->
