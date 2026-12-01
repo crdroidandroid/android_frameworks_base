@@ -97,9 +97,9 @@
     <string name="ax_dynamic_bar_connecting">連線中\u2026</string>
     <string name="ax_dynamic_bar_one_device">1 台裝置</string>
     <string name="ax_dynamic_bar_bluetooth_device">藍牙裝置</string>
-    <string name="ax_dynamic_bar_left_earbud">Left earbud</string>
-    <string name="ax_dynamic_bar_right_earbud">Right earbud</string>
-    <string name="ax_dynamic_bar_earbuds_case">Case</string>
+    <string name="ax_dynamic_bar_left_earbud">左耳機</string>
+    <string name="ax_dynamic_bar_right_earbud">右耳機</string>
+    <string name="ax_dynamic_bar_earbuds_case">耳機盒</string>
     <string name="ax_dynamic_bar_apps_count"><xliff:g id="count" example="2">%d</xliff:g> 應用程式</string>
     <string name="ax_dynamic_bar_just_now">剛剛</string>
     <string name="ax_dynamic_bar_mins_ago"><xliff:g id="count" example="5">%d</xliff:g> 應用程式</string>
@@ -157,15 +157,15 @@
     <string name="smartspace_content_desc">資訊一覽</string>
     <string name="smartspace_flight_qr_code">QR Code</string>
     <!-- Content description for the smartspace paging arrows [CHAR LIMIT=NONE] -->
-    <string name="accessibility_smartspace_previous_page">Previous page</string>
-    <string name="accessibility_smartspace_next_page">Next page</string>
+    <string name="accessibility_smartspace_previous_page">上一頁</string>
+    <string name="accessibility_smartspace_next_page">下一頁</string>
     <!-- Ambient indication -->
-    <string name="accessibility_action_expand">Expand</string>
-    <string name="accessibility_now_playing_container_recognition_result_content_description">Identified song. %1$s, %2$s.</string>
-    <string name="accessibility_now_playing_container_song_searching_content_description">Identifying song</string>
-    <string name="accessibility_now_playing_like_icon">Add to favorites</string>
-    <string name="accessibility_now_playing_play_icon">Play on Default Music Player</string>
-    <string name="accessibility_now_playing_unlike_icon">Remove from favorites</string>
+    <string name="accessibility_action_expand">展開</string>
+    <string name="accessibility_now_playing_container_recognition_result_content_description">已辨識歌曲：%1$s、%2$s。</string>
+    <string name="accessibility_now_playing_container_song_searching_content_description">正在辨識歌曲</string>
+    <string name="accessibility_now_playing_like_icon">加入最愛</string>
+    <string name="accessibility_now_playing_play_icon">用預設音樂播放器播放</string>
+    <string name="accessibility_now_playing_unlike_icon">從最愛移除</string>
     <string name="now_playing_label">正在播放</string>
     <!-- On The Go -->
     <string name="onthego_notif_ticker">OTG 模式已啟動</string>
@@ -196,8 +196,8 @@
     <!-- Label for UI element which allows to use lens on screenshot [CHAR LIMIT=30] -->
     <string name="screenshot_lens_label">智慧鏡頭</string>
     <!-- Per-app volume panel -->
-    <string name="app_volume">App volume</string>
-    <string name="app_volume_no_active_apps">No active audio playback</string>
+    <string name="app_volume">應用程式音量</string>
+    <string name="app_volume_no_active_apps">目前沒有音訊播放</string>
     <!-- Sound QS Tile -->
     <string name="quick_settings_sound_label">音效</string>
     <string name="quick_settings_sound_ring">鈴聲</string>
