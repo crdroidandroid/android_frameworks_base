@@ -163,6 +163,7 @@ fun AxDynamicBarKeyguardChip(
     val keyguardBatteryChipMode by viewModel.keyguardBatteryChipMode.collectAsStateWithLifecycle()
     val batteryInfo by viewModel.keyguardBatteryInfo.collectAsStateWithLifecycle()
     val isKeyguardExpanded by viewModel.isKeyguardExpanded.collectAsStateWithLifecycle()
+    val focusedEventId by viewModel.focusedEventId.collectAsStateWithLifecycle()
     val touchSlop = LocalViewConfiguration.current.touchSlop
     val batteryString by viewModel.batteryString.collectAsStateWithLifecycle()
     val morphEnabled by viewModel.chipMorphEnabled.collectAsStateWithLifecycle()
@@ -191,10 +192,11 @@ fun AxDynamicBarKeyguardChip(
 
         val expandedContent: @Composable (Modifier) -> Unit = { panelModifier ->
             state?.let {
+                val focused = it.allEvents.firstOrNull { e -> e.id == focusedEventId }
                 IslandCardTheme {
                   ProvideLyricsKeepScreenOn(viewModel.lyricsKeepScreenOn) {
                     KeyguardExpandedContent(
-                        event = it.event,
+                        event = focused ?: it.event,
                         allEvents = it.allEvents,
                         interactor = viewModel.interactor,
                         onCollapse = { viewModel.keyguardExpansion.collapse() },

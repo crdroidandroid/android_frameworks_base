@@ -138,17 +138,40 @@ constructor(
             KeyguardBatteryInfo(0, false, false, false, null),
         )
 
+    private val _focusedEventId = MutableStateFlow<String?>(null)
+
+    /**
+     * The one card to show when the panel opened for an incoming call, null for all. Kept until
+     * the panel next opens on its own, so the other cards do not show while it closes.
+     */
+    val focusedEventId: StateFlow<String?> = _focusedEventId.asStateFlow()
+
+    private val incomingCallId =
+        interactor.uiState
+            .map { state ->
+                state.events
+                    .firstOrNull { it is IslandEvent.Call && it.callType == "Phone:incoming" }
+                    ?.id
+            }
+            .distinctUntilChanged()
+
     init {
         applicationScope.launch {
-            interactor.uiState
-                .map { state ->
-                    state.events
-                        .firstOrNull { it is IslandEvent.Call && it.callType == "Phone:incoming" }
-                        ?.id
+            var wasOpen = false
+            combine(statusBarExpansion.isExpanded, keyguardExpansion.isExpanded, incomingCallId) {
+                    bar, kg, call ->
+                    (bar || kg) to call
                 }
-                .distinctUntilChanged()
+                .collect { (open, call) ->
+                    if ((open && !wasOpen) || call != null) _focusedEventId.value = call
+                    wasOpen = open
+                }
+        }
+        applicationScope.launch {
+            incomingCallId
                 .collect { incomingCallId ->
                     if (incomingCallId != null) {
+                        _focusedEventId.value = incomingCallId
                         interactor.dismissNotificationAlert()
                         if (interactor.isOnKeyguard.value) {
                             keyguardExpansion.expand()
