@@ -2,6 +2,7 @@ package com.android.systemui.axdynamicbar.data.source
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.Icon as DrawableIcon
@@ -112,7 +113,13 @@ constructor(
         override fun onMediaColorsChanged(color: Int) {}
 
         override fun onAlbumArtChanged(drawable: Drawable?) {
-            if (!listening || sessionAlbumArt === drawable) return
+            if (!listening || sameArtwork(sessionAlbumArt, drawable)) return
+            // Some players resend the cover with every update; a new drawable of the same pixels
+            // would crossfade the chip icon.
+            if (sameArtwork(_mediaEvent.value?.albumArt, drawable)) {
+                sessionAlbumArt = _mediaEvent.value?.albumArt
+                return
+            }
             sessionAlbumArt = drawable
             _mediaEvent.update { event -> event?.copy(albumArt = drawable) }
         }
@@ -135,6 +142,25 @@ constructor(
                     event.copy(track = normalizedTrack, artist = normalizedArtist)
                 }
             }
+        }
+    }
+
+    private fun sameArtwork(a: Drawable?, b: Drawable?): Boolean {
+        if (a === b) return true
+        val x = (a as? BitmapDrawable)?.bitmap ?: return false
+        val y = (b as? BitmapDrawable)?.bitmap ?: return false
+        return sameBitmap(x, y)
+    }
+
+    private fun sameBitmap(a: Bitmap, b: Bitmap): Boolean {
+        if (a === b) return true
+        if (a.isRecycled || b.isRecycled) return false
+        if (a.width != b.width || a.height != b.height) return false
+        if (a.width > 1024 || a.height > 1024) return false
+        return try {
+            a.sameAs(b)
+        } catch (_: Exception) {
+            false
         }
     }
 
