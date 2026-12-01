@@ -110,6 +110,7 @@ import com.android.systemui.navigationbar.views.NavigationBar;
 import com.android.systemui.navigationbar.views.NavigationBarView;
 import com.android.systemui.navigationbar.views.buttons.KeyButtonView;
 import com.android.systemui.process.ProcessWrapper;
+import com.android.systemui.pulse.PulseViewController;
 import com.android.systemui.recents.ScreenPinningRequest;
 import com.android.systemui.scene.domain.interactor.SceneInteractor;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
@@ -526,6 +527,38 @@ public class LauncherProxyService implements CallbackController<LauncherProxyLis
                             .goToSleep(event.getEventTime());
                     event.recycle();
                 });
+            });
+        }
+
+        @Override
+        public void requestNavbarPulseSurface(IBinder hostToken, int displayId, int width,
+                int height, IRemoteCallback callback) {
+            verifyCallerAndClearCallingIdentityPostMain("requestNavbarPulseSurface", () -> {
+                PulseViewController pulse = PulseViewController.peek();
+                if (pulse != null) {
+                    pulse.attachNavbarHost(hostToken, displayId, width, height, callback);
+                }
+            });
+        }
+
+        @Override
+        public void updateNavbarPulseSurface(IRemoteCallback callback, int width, int height,
+                int gravity, boolean visible) {
+            verifyCallerAndClearCallingIdentityPostMain("updateNavbarPulseSurface", () -> {
+                PulseViewController pulse = PulseViewController.peek();
+                if (pulse != null) {
+                    pulse.updateNavbarHost(callback, width, height, gravity, visible);
+                }
+            });
+        }
+
+        @Override
+        public void releaseNavbarPulseSurface(IRemoteCallback callback) {
+            verifyCallerAndClearCallingIdentityPostMain("releaseNavbarPulseSurface", () -> {
+                PulseViewController pulse = PulseViewController.peek();
+                if (pulse != null) {
+                    pulse.releaseNavbarHost(callback);
+                }
             });
         }
 
