@@ -197,7 +197,7 @@ constructor(
                 expanded -> {
                     constrainWidth(chipViewId, ConstraintSet.MATCH_CONSTRAINT)
                     constrainHeight(chipViewId, ConstraintSet.MATCH_CONSTRAINT)
-                    connect(chipViewId, ConstraintSet.TOP, ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL, ConstraintSet.BOTTOM)
+                    connect(chipViewId, ConstraintSet.TOP, clockAnchorId(), ConstraintSet.BOTTOM)
                     connect(chipViewId, ConstraintSet.BOTTOM, R.id.device_entry_icon_view, ConstraintSet.TOP, bottomProtectionPx)
                     connect(chipViewId, ConstraintSet.START, ConstraintSet.PARENT_ID, ConstraintSet.START)
                     connect(chipViewId, ConstraintSet.END, ConstraintSet.PARENT_ID, ConstraintSet.END)
@@ -220,12 +220,17 @@ constructor(
         }
     }
 
+    // A custom clock style replaces the plugin clock views, so the card sits below it instead.
+    private fun clockAnchorId(): Int =
+        if (clockInteractor.isCustomClockEnabled.value) R.id.clock_ls
+        else ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL
+
     private fun applyExpandedLp(composeView: View) {
         val lp = composeView.layoutParams as ConstraintLayout.LayoutParams
         val bottomProtectionPx = EXPANDED_BOTTOM_PROTECTION_DP.dpToPx(context)
         lp.width = ConstraintLayout.LayoutParams.MATCH_PARENT
         lp.height = 0
-        lp.topToBottom = ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL
+        lp.topToBottom = clockAnchorId()
         lp.bottomToTop = R.id.device_entry_icon_view
         lp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
         lp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
