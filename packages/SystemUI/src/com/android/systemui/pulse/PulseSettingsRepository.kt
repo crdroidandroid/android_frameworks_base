@@ -31,6 +31,7 @@ class PulseSettingsRepository(private val context: Context) {
     companion object {
         private const val PULSE_ENABLED = Settings.Secure.LOCKSCREEN_PULSE_ENABLED
         private const val PULSE_AMBIENT_ENABLED = Settings.Secure.AMBIENT_PULSE_ENABLED
+        private const val PULSE_NAVBAR_ENABLED = Settings.Secure.NAVIGATION_PULSE_ENABLED
         private const val PULSE_BAR_COUNT = Settings.Secure.PULSE_BAR_COUNT
         private const val PULSE_ROUNDED_BARS = Settings.Secure.PULSE_ROUNDED_BARS
         private const val PULSE_COLOR = Settings.Secure.PULSE_COLOR
@@ -41,6 +42,7 @@ class PulseSettingsRepository(private val context: Context) {
 
         private const val DEFAULT_ENABLED = false
         private const val DEFAULT_AMBIENT_ENABLED = true
+        private const val DEFAULT_NAVBAR_ENABLED = false
         private const val DEFAULT_BAR_COUNT = 32
         private const val DEFAULT_ROUNDED_BARS = false
         private const val DEFAULT_COLOR = "lavalamp"
@@ -56,6 +58,7 @@ class PulseSettingsRepository(private val context: Context) {
 
     private var cachedEnabled: Boolean? = null
     private var cachedAmbientEnabled: Boolean? = null
+    private var cachedNavbarEnabled: Boolean? = null
     private var cachedBarCount: Int? = null
     private var cachedRoundedBars: Boolean? = null
     private var cachedColorMode: String? = null
@@ -72,6 +75,7 @@ class PulseSettingsRepository(private val context: Context) {
         listOf(
             Settings.Secure.getUriFor(PULSE_ENABLED),
             Settings.Secure.getUriFor(PULSE_AMBIENT_ENABLED),
+            Settings.Secure.getUriFor(PULSE_NAVBAR_ENABLED),
             Settings.Secure.getUriFor(PULSE_BAR_COUNT),
             Settings.Secure.getUriFor(PULSE_ROUNDED_BARS),
             Settings.Secure.getUriFor(PULSE_COLOR),
@@ -109,6 +113,15 @@ class PulseSettingsRepository(private val context: Context) {
         }
         return cachedAmbientEnabled!!
     }
+
+    fun isNavbarPulseEnabled(): Boolean {
+        if (cachedNavbarEnabled == null) {
+            cachedNavbarEnabled = getSecureSetting(PULSE_NAVBAR_ENABLED, DEFAULT_NAVBAR_ENABLED)
+        }
+        return cachedNavbarEnabled!!
+    }
+
+    fun isAnyPulseEnabled(): Boolean = isPulseEnabled() || isNavbarPulseEnabled()
 
     fun getBarCount(): Int {
         if (cachedBarCount == null) {
@@ -171,6 +184,7 @@ class PulseSettingsRepository(private val context: Context) {
     fun invalidateCache() {
         cachedEnabled = null
         cachedAmbientEnabled = null
+        cachedNavbarEnabled = null
         cachedBarCount = null
         cachedRoundedBars = null
         cachedColorMode = null

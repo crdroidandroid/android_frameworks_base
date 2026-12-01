@@ -255,8 +255,11 @@ class PulseAudioDataProcessor(private val context: Context) {
     }
 
     private fun attachVisualizer(sessionId: Int): Boolean {
+        var v: Visualizer? = null
         return try {
-            val v = Visualizer(sessionId).apply {
+            v = Visualizer(sessionId).apply {
+                // Starts enabled if another client already captures this session.
+                if (enabled) enabled = false
                 captureSize = Visualizer.getCaptureSizeRange()[1]
                 setDataCaptureListener(
                     object : Visualizer.OnDataCaptureListener {
@@ -289,6 +292,7 @@ class PulseAudioDataProcessor(private val context: Context) {
             true
         } catch (e: Exception) {
             Log.w(TAG, "Visualizer attach failed session=$sessionId", e)
+            v?.release()
             false
         }
     }
