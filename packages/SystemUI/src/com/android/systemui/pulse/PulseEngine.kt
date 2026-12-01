@@ -29,7 +29,6 @@ class PulseEngine(
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
     private var fftAverage: Array<FFTAverage>? = null
-    private val fudgeFactor = 20
 
     fun processFFT(data: ByteArray) {
         scope.launch {
@@ -48,7 +47,7 @@ class PulseEngine(
                 val magnitude = (rfk * rfk + ifk * ifk).toFloat()
                 var dbValue = if (magnitude > 0) (10 * log10(magnitude.toDouble())).toInt() else 0
                 dbValue = fftAverage!![i].average(dbValue)
-                output[i] = dbValue * fudgeFactor.toFloat() * heightMultiplier
+                output[i] = dbValue * FUDGE_FACTOR * heightMultiplier
             }
             withContext(Dispatchers.Main) {
                 onDataProcessed(output)
@@ -58,6 +57,11 @@ class PulseEngine(
 
     fun stop() {
         scope.cancel()
+    }
+
+    companion object {
+        private const val FUDGE_FACTOR = 20f
+        const val FULL_SCALE_HEIGHT = 45f * FUDGE_FACTOR
     }
 
     private class FFTAverage {
