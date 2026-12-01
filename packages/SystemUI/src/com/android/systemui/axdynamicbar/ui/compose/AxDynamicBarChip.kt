@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -37,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -44,12 +47,11 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitEachGesture
+import android.os.SystemClock
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.dimensionResource
 import com.android.compose.animation.Expandable
@@ -68,6 +70,9 @@ import com.android.systemui.axdynamicbar.shared.AlphaIconBg
 import com.android.systemui.axdynamicbar.shared.AlphaSecondary
 import com.android.systemui.axdynamicbar.shared.AlphaTertiary
 import com.android.systemui.axdynamicbar.shared.ChipHighlightWidth
+import com.android.systemui.axdynamicbar.shared.pillMorphAlpha
+import com.android.systemui.axdynamicbar.shared.rememberChipMorphScale
+import com.android.systemui.axdynamicbar.shared.boundsOnScreen
 import com.android.systemui.axdynamicbar.shared.islandBlur
 import com.android.systemui.axdynamicbar.shared.PillPrimary
 import com.android.systemui.axdynamicbar.shared.ShapeXl
@@ -97,6 +102,7 @@ fun AxDynamicBarChip(
     viewModel: AxDynamicBarChipViewModel,
     modifier: Modifier = Modifier,
     ignoreKeyguard: Boolean = false,
+    island: android.graphics.Rect? = null,
 ) {
     val state by viewModel.chipState.collectAsStateWithLifecycle()
     val isOnKeyguard by viewModel.isOnKeyguard.collectAsStateWithLifecycle()
@@ -104,33 +110,61 @@ fun AxDynamicBarChip(
     
     val carrierName = if (isOnKeyguard && ignoreKeyguard) keyguardCarrier.takeIf { it.isNotBlank() } else null
     val chipTextMaxWidth = dimensionResource(R.dimen.ongoing_activity_chip_max_text_width)
-    val screenWidthPx = with(LocalDensity.current) {
-        LocalConfiguration.current.screenWidthDp.dp.toPx()
-    }
-
     val touchSlop = LocalViewConfiguration.current.touchSlop
+    val view = LocalView.current
     val expandableController = rememberExpandableController(color = Color.Transparent, shape = ChipShape)
     val expandableHolder = remember { arrayOfNulls<SystemUiExpandable>(1) }
     val currentState = rememberUpdatedState(state)
+    val minimized by viewModel.isIslandMinimized.collectAsStateWithLifecycle()
+    val currentMinimized = rememberUpdatedState(minimized)
 
     val motionScheme = MaterialTheme.motionScheme
+
+    val isExpanded by viewModel.isExpanded.collectAsStateWithLifecycle()
+    val morphEnabled by viewModel.chipMorphEnabled.collectAsStateWithLifecycle()
+    val hasAlert = state?.notificationAlert != null
+    val morphScale = rememberChipMorphScale(morphEnabled && (isExpanded || hasAlert) && !ignoreKeyguard)
+    val morphAlpha by remember { derivedStateOf { pillMorphAlpha(morphScale.value) } }
 
     AnimatedVisibility(
         visible = state != null && (ignoreKeyguard || !isOnKeyguard),
         enter = fadeIn(motionScheme.defaultEffectsSpec()) + scaleIn(initialScale = 0.8f, animationSpec = motionScheme.defaultSpatialSpec()),
         exit = fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(targetScale = 0.8f, animationSpec = motionScheme.fastSpatialSpec()),
         modifier = modifier
-            .pointerInput(viewModel, state?.event?.id, isOnKeyguard, ignoreKeyguard) {
+            .pointerInput(viewModel, state?.event?.id, isOnKeyguard, ignoreKeyguard, island) {
                 awaitEachGesture {
                     val down = awaitFirstDown(pass = PointerEventPass.Initial)
                     val pointerId = down.id
                     val start = down.position
                     var dragging = false
+                    var swipeUp = false
                     var direction = 0
                     var totalDx = 0f
                     var canceled = false
+                    val longPressAt = down.uptimeMillis + viewConfiguration.longPressTimeoutMillis
                     while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val canLongPress =
+                            direction == 0 && !currentMinimized.value &&
+                                currentState.value?.notificationAlert == null &&
+                                currentState.value?.event is IslandEvent.Media
+                        val event =
+                            if (canLongPress) {
+                                val left = longPressAt - SystemClock.uptimeMillis()
+                                withTimeoutOrNull(left.coerceAtLeast(0L)) {
+                                    awaitPointerEvent(PointerEventPass.Initial)
+                                }
+                            } else {
+                                awaitPointerEvent(PointerEventPass.Initial)
+                            }
+                        if (event == null) {
+                            viewModel.openMediaAppFromChip(view)
+                            // The rest of the gesture belongs to the long-press.
+                            do {
+                                val rest = awaitPointerEvent(PointerEventPass.Initial)
+                                rest.changes.forEach { it.consume() }
+                            } while (rest.changes.any { it.pressed })
+                            break
+                        }
                         val change = event.changes.firstOrNull { it.id == pointerId } ?: break
                         val dx = change.position.x - start.x
                         val dy = change.position.y - start.y
@@ -141,13 +175,25 @@ fun AxDynamicBarChip(
                                 awaitPointerEvent(PointerEventPass.Final)
                                     .changes.firstOrNull { it.id == pointerId }?.isConsumed == true
                             } else change.isConsumed
-                            if (!canceled && !releaseConsumed && (dragging || direction == 0)) {
+                            if (swipeUp) {
+                                change.consume()
+                                if (viewModel.isExpanded.value) {
+                                    viewModel.statusBarExpansion.collapse()
+                                } else if (viewModel.minimizeIsland()) {
+                                    viewModel.performTapHaptic(view)
+                                }
+                            } else if (!canceled && !releaseConsumed && (dragging || direction == 0)) {
                                 if (dragging) {
                                     change.consume()
                                     if (totalDx > 0f) viewModel.cyclePrev()
                                     else viewModel.cycleNext()
+                                } else if (currentState.value != null && currentMinimized.value) {
+                                    change.consume()
+                                    viewModel.performTapHaptic(view)
+                                    viewModel.restoreIsland()
                                 } else if (currentState.value != null) {
                                     change.consume()
+                                    viewModel.performTapHaptic(view)
                                     if (viewModel.chipTapClosesPanel(down.uptimeMillis)) {
                                         viewModel.statusBarExpansion.collapse()
                                     } else {
@@ -169,21 +215,20 @@ fun AxDynamicBarChip(
                         if (change.isConsumed && !dragging) { canceled = true; break }
                         if (direction == 0 && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
                             direction = if (abs(dx) > abs(dy)) 1 else 2
-                            if (direction == 2) break // Let the notification shade handle a vertical swipe.
-                            dragging = true
+                            if (direction == 2) {
+                                // Up tucks the island into the camera; down belongs to the shade.
+                                if (island == null || dy > 0f || currentMinimized.value) break
+                                swipeUp = true
+                            } else {
+                                dragging = true
+                            }
                         }
+                        if (swipeUp) change.consume()
                         if (dragging) {
                             totalDx = dx
                             change.consume()
                         }
                     }
-                }
-            }
-            .onGloballyPositioned { coords ->
-                val bounds = coords.boundsInWindow()
-                val centerX = (bounds.left + bounds.right) / 2f
-                if (screenWidthPx > 0f) {
-                    viewModel.updateChipCenterX(centerX / screenWidthPx)
                 }
             },
     ) {
@@ -245,14 +290,53 @@ fun AxDynamicBarChip(
                         tier.chipCornerRadius, motionScheme.defaultSpatialSpec(), label = "chip_corner",
                     )
 
-                Box(
+                if (island != null) {
+                    val widthKey = remember { Any() }
+                    DisposableEffect(widthKey) { onDispose { viewModel.clearIslandWidth(widthKey) } }
+                    AnimatedContent(
+                        targetState = minimized,
+                        transitionSpec = {
+                            (fadeIn(motionScheme.defaultEffectsSpec()) +
+                                scaleIn(initialScale = 0.4f, animationSpec = motionScheme.defaultSpatialSpec())) togetherWith
+                                (fadeOut(motionScheme.fastEffectsSpec()) +
+                                    scaleOut(targetScale = 0.4f, animationSpec = motionScheme.fastSpatialSpec()))
+                        },
+                        contentAlignment = Alignment.Center,
+                        label = "island_minimize",
+                    ) { tucked ->
+                        if (tucked) {
+                            IslandCurves(
+                                hole = island,
+                                onWidth = { viewModel.reportIslandWidth(widthKey, it) },
+                            )
+                        } else {
+                            IslandPill(
+                                event = event,
+                                isAlert = isAlert,
+                                hole = island,
+                                progress = progress,
+                                morphScale = { morphScale.value },
+                                morphAlpha = { morphAlpha },
+                                onPositioned = viewModel::updateChipBounds,
+                                onWidth = { viewModel.reportIslandWidth(widthKey, it) },
+                            )
+                        }
+                    }
+                } else Box(
                     modifier = Modifier.fillMaxHeight(),
                     contentAlignment = Alignment.Center,
                 ) {
                   Box(contentAlignment = Alignment.Center) {
                     Row(
                         modifier =
-                            Modifier.height(chipHeight)
+                            Modifier.onGloballyPositioned {
+                                    viewModel.updateChipBounds(it.boundsOnScreen(view))
+                                }
+                                .graphicsLayer {
+                                    scaleX = morphScale.value
+                                    alpha = morphAlpha
+                                }
+                                .height(chipHeight)
                                 .widthIn(max = 100.dp)
                                 .clip(RoundedCornerShape(chipCorner))
                                 // The frost is tinted with the accent itself: one coloured
@@ -261,7 +345,7 @@ fun AxDynamicBarChip(
                                     cornerRadius = chipCorner,
                                     fallbackColor = accent,
                                     tint = accent.copy(alpha = AlphaGlass),
-                                    alpha = visibilityBlurAlpha * contentBlurAlpha,
+                                    alpha = visibilityBlurAlpha * contentBlurAlpha * morphAlpha,
                                     highlightWidth = ChipHighlightWidth,
                                 )
                                 .then(
