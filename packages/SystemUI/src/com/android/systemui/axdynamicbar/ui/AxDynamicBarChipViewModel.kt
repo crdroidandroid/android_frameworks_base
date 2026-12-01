@@ -1,5 +1,9 @@
 package com.android.systemui.axdynamicbar.ui
 
+import android.view.HapticFeedbackConstants
+import android.view.View
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import com.android.systemui.animation.Expandable
 import com.android.systemui.axdynamicbar.domain.AxDynamicBarInteractor
 import com.android.systemui.axdynamicbar.model.IslandEvent
@@ -89,6 +93,30 @@ constructor(
     val isEnabled: StateFlow<Boolean> = interactor.settings.isEnabled
     val isKeyguardEnabled: StateFlow<Boolean> = interactor.settings.isKeyguardEnabled
     val keyguardBatteryChipMode: StateFlow<Int> = interactor.settings.keyguardBatteryChipMode
+    val chipMorphEnabled: StateFlow<Boolean> = interactor.settings.chipMorphEnabled
+    val hapticsEnabled: StateFlow<Boolean> = interactor.settings.hapticsEnabled
+    val centerIsland: StateFlow<Boolean> = interactor.settings.centerIsland
+
+    val cardStyle: StateFlow<Int> = interactor.settings.cardStyle
+
+    val lyricsKeepScreenOn: StateFlow<Boolean> = interactor.settings.lyricsKeepScreenOn
+
+    val shadeColorStyle: StateFlow<Int> = interactor.settings.shadeColorStyle
+
+    fun performTapHaptic(view: View) {
+        if (hapticsEnabled.value) {
+            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+        }
+    }
+
+    /** Long-pressing the media chip opens its player. */
+    fun openMediaAppFromChip(view: View) {
+        if (hapticsEnabled.value) {
+            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        }
+        if (isExpanded.value) statusBarExpansion.collapse()
+        interactor.openMediaApp()
+    }
 
     val keyguardBatteryInfo: StateFlow<KeyguardBatteryInfo> =
         combine(
@@ -151,9 +179,16 @@ constructor(
 
     val isOnKeyguard: StateFlow<Boolean> = interactor.isOnKeyguard
 
+    private val _islandActive = MutableStateFlow(false)
+
+    fun setIslandActive(active: Boolean) {
+        _islandActive.value = active
+    }
+
+    // Only the start side chip competes with the notification icons; the island makes room instead.
     val isShowingOnStatusBar: Flow<Boolean> =
-        combine(isEnabled, chipState, isOnKeyguard) { enabled, state, onKeyguard ->
-                enabled && state != null && !onKeyguard
+        combine(isEnabled, chipState, isOnKeyguard, _islandActive) { enabled, state, onKeyguard, island ->
+                enabled && state != null && !onKeyguard && !island
             }
             .distinctUntilChanged()
 
@@ -168,11 +203,90 @@ constructor(
         _keyguardCarrierText.value = text
     }
 
-    private val _chipCenterXFraction = MutableStateFlow(0.5f)
-    val chipCenterXFraction: StateFlow<Float> = _chipCenterXFraction.asStateFlow()
+    private val _chipBoundsOnScreen = MutableStateFlow<Rect?>(null)
+    val chipBoundsOnScreen: StateFlow<Rect?> = _chipBoundsOnScreen.asStateFlow()
 
-    fun updateChipCenterX(fraction: Float) {
-        if (fraction.isFinite()) _chipCenterXFraction.value = fraction.coerceIn(0f, 1f)
+    fun updateChipBounds(bounds: Rect) {
+        if (bounds.width > 0f && bounds.height > 0f) _chipBoundsOnScreen.value = bounds
+    }
+
+    private val islandEstimate = MutableStateFlow<android.graphics.Rect?>(null)
+
+    fun setIslandMorphEstimate(rect: android.graphics.Rect?) {
+        islandEstimate.value = rect
+    }
+
+    // Where a closing app should land: the chip as last laid out, or the island's usual spot.
+    val morphTarget: Flow<android.graphics.Rect?> =
+        combine(chipBoundsOnScreen, islandEstimate, _islandActive) { chip, estimate, island ->
+                val chipRect = chip?.let {
+                    android.graphics.Rect(
+                        it.left.toInt(), it.top.toInt(), it.right.toInt(), it.bottom.toInt())
+                }
+                if (island && estimate != null) {
+                    chipRect?.takeIf {
+                        abs(it.exactCenterX() - estimate.exactCenterX()) < 2f
+                    } ?: estimate
+                } else chipRect
+            }
+            .distinctUntilChanged()
+
+    private val islandWidths = mutableMapOf<Any, Int>()
+    private val _islandWidthPx = MutableStateFlow(0)
+    val islandReservedWidthPx: StateFlow<Int> = _islandWidthPx.asStateFlow()
+
+    fun reportIslandWidth(key: Any, px: Int) {
+        islandWidths[key] = px
+        _islandWidthPx.value = islandWidths.values.max()
+    }
+
+    fun clearIslandWidth(key: Any) {
+        islandWidths.remove(key)
+        _islandWidthPx.value = islandWidths.values.maxOrNull() ?: 0
+    }
+
+    // Island tucked into the camera for the event it was minimized on; anything new shows again.
+    private val minimizedEventId = MutableStateFlow<String?>(null)
+
+    val isIslandMinimized: StateFlow<Boolean> =
+        combine(chipState, minimizedEventId) { state, id ->
+                id != null && state != null && state.notificationAlert == null &&
+                    state.event.id == id && canMinimize(state.event)
+            }
+            .distinctUntilChanged()
+            .stateIn(applicationScope, SharingStarted.Lazily, false)
+
+    init {
+        applicationScope.launch {
+            chipState.collect { state ->
+                val id = minimizedEventId.value ?: return@collect
+                if (state == null || (state.notificationAlert == null && state.event.id != id)) {
+                    minimizedEventId.value = null
+                }
+            }
+        }
+    }
+
+    fun minimizeIsland(): Boolean {
+        val state = chipState.value ?: return false
+        if (state.notificationAlert != null || !canMinimize(state.event)) return false
+        minimizedEventId.value = state.event.id
+        return true
+    }
+
+    fun isIslandSwipeTarget(x: Float, y: Float): Boolean {
+        if (!_islandActive.value || chipState.value == null || isIslandMinimized.value) return false
+        return chipBoundsOnScreen.value?.contains(Offset(x, y)) == true
+    }
+
+    fun restoreIsland() {
+        minimizedEventId.value = null
+    }
+
+    private fun canMinimize(event: IslandEvent): Boolean = when (event) {
+        is IslandEvent.Call -> event.callType != "Phone:incoming"
+        is IslandEvent.Alarm -> !event.isRinging
+        else -> true
     }
 
     val isExpanded: StateFlow<Boolean> = statusBarExpansion.isExpanded

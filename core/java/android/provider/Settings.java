@@ -14846,6 +14846,102 @@ public final class Settings {
         public static final String LOCK_SCREEN_CUSTOM_CLOCK_AOD_ANIM = "lock_screen_custom_clock_aod_anim";
 
         /**
+         * Whether the Dynamic Bar is enabled
+         * @hide
+         */
+        public static final String AX_DYNAMIC_BAR_ENABLED = "ax_dynamic_bar_enabled";
+
+        /**
+         * JSON array of Dynamic Bar event types that are disabled
+         * @hide
+         */
+        public static final String AX_DYNAMIC_BAR_EVENTS = "ax_dynamic_bar_events";
+
+        /**
+         * Whether the Dynamic Bar chip is shown on the lock screen
+         * @hide
+         */
+        public static final String AX_DYNAMIC_BAR_KEYGUARD_ENABLED =
+                "ax_dynamic_bar_keyguard_enabled";
+
+        /**
+         * Battery info mode of the Dynamic Bar chip on the lock screen
+         * @hide
+         */
+        public static final String AX_DYNAMIC_BAR_KEYGUARD_BATTERY_CHIP_MODE =
+                "ax_dynamic_bar_keyguard_battery_chip_mode";
+
+        /**
+         * Whether Dynamic Bar notifications are shown as a compact chip first
+         * @hide
+         */
+        public static final String AX_DYNAMIC_BAR_COMPACT_NOTIFICATIONS =
+                "ax_dynamic_bar_compact_notifications";
+
+        /**
+         * Whether tapping the Dynamic Bar chip performs haptic feedback
+         * @hide
+         */
+        public static final String AX_DYNAMIC_BAR_HAPTICS = "ax_dynamic_bar_haptics";
+
+        /**
+         * Whether the Dynamic Bar chip morphs into its expanded panel
+         * @hide
+         */
+        public static final String AX_DYNAMIC_BAR_CHIP_MORPH = "ax_dynamic_bar_chip_morph";
+
+        /**
+         * Whether the Dynamic Bar sits over a centred top camera cutout as an island
+         * @hide
+         */
+        public static final String AX_DYNAMIC_BAR_CENTER_ISLAND = "ax_dynamic_bar_center_island";
+
+        /**
+         * Surface of the Dynamic Bar expanded cards: 0 frosted, 1 shade colors, 2 solid black
+         * @hide
+         */
+        public static final String AX_DYNAMIC_BAR_CARD_STYLE = "ax_dynamic_bar_card_style";
+
+        /**
+         * Whether the Dynamic Bar expanded media card shows synced lyrics
+         * @hide
+         */
+        public static final String AX_DYNAMIC_BAR_LYRICS = "ax_dynamic_bar_lyrics";
+
+        /**
+         * Lyric servers the Dynamic Bar asks before LRCLIB, as semicolon separated https URLs
+         * @hide
+         */
+        public static final String AX_DYNAMIC_BAR_LYRICS_SOURCES = "ax_dynamic_bar_lyrics_sources";
+
+        /**
+         * Language of Dynamic Bar lyrics: 0 original, 1 romanized, 2 translated
+         * @hide
+         */
+        public static final String AX_DYNAMIC_BAR_LYRICS_LANGUAGE = "ax_dynamic_bar_lyrics_language";
+
+        /**
+         * Whether Dynamic Bar lyrics may be translated online when no on-device translator exists
+         * @hide
+         */
+        public static final String AX_DYNAMIC_BAR_LYRICS_ONLINE_TRANSLATION =
+                "ax_dynamic_bar_lyrics_online_translation";
+
+        /**
+         * Language tag Dynamic Bar lyrics are translated into; empty for the system language
+         * @hide
+         */
+        public static final String AX_DYNAMIC_BAR_LYRICS_TRANSLATE_TO =
+                "ax_dynamic_bar_lyrics_translate_to";
+
+        /**
+         * Whether the screen stays on while the Dynamic Bar expanded card shows lyrics
+         * @hide
+         */
+        public static final String AX_DYNAMIC_BAR_LYRICS_KEEP_SCREEN_ON =
+                "ax_dynamic_bar_lyrics_keep_screen_on";
+
+        /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
          *

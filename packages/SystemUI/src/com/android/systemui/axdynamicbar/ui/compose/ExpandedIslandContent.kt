@@ -24,10 +24,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -38,12 +42,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,7 +71,9 @@ fun ExpandedIslandContent(
     expandedFilter: String? = null,
     pinnedEventId: String? = null,
     hapticsViewModelFactory: SliderHapticsViewModel.Factory,
+    isVisible: Boolean = true,
 ) {
+    val reveal = rememberCardStackReveal(isVisible)
     if (events.isEmpty()) return
 
     val filteredEvents =
@@ -86,12 +94,16 @@ fun ExpandedIslandContent(
             }
         }
 
-    val notifIds = remember(filteredEvents) {
-        filteredEvents.filterIsInstance<IslandEvent.Notification>().map { it.id }.distinct()
+    // Open cards do not time out while they are being read.
+    val heldIds = remember(filteredEvents) {
+        filteredEvents
+            .filter { it is IslandEvent.Notification || it is IslandEvent.Charging }
+            .map { it.id }
+            .distinct()
     }
-    DisposableEffect(interactor, notifIds) {
-        notifIds.forEach(interactor::onNotificationInteraction)
-        onDispose { notifIds.forEach(interactor::onNotificationInteractionEnd) }
+    DisposableEffect(interactor, heldIds) {
+        heldIds.forEach(interactor::onNotificationInteraction)
+        onDispose { heldIds.forEach(interactor::onNotificationInteractionEnd) }
     }
 
     val shouldCollapse = filteredEvents.isEmpty()
@@ -126,67 +138,81 @@ fun ExpandedIslandContent(
             PaddingValues(start = SpaceLg, end = SpaceLg, top = SpaceXxs, bottom = EXPANDED_BOTTOM_PAD),
     ) {
         if (isNotificationFilter && notifGroups.isNotEmpty()) {
-            notifGroups.forEach { group ->
+            notifGroups.forEachIndexed { index, group ->
                 if (group.size == 1) {
                     val event = group.first()
                     item(key = event.id) {
-                        MagneticSwipeToDismiss(
-                            onDismiss = { interactor.dismissEvent(event) },
-                            modifier = Modifier.animateItem(),
-                        ) {
-                            PrimaryCard { NotificationExpanded(event, interactor) }
+                        StackedCard(reveal, index, Modifier.animateItem()) {
+                            MagneticSwipeToDismiss(onDismiss = { interactor.dismissEvent(event) }) {
+                                PrimaryCard { NotificationExpanded(event, interactor) }
+                            }
                         }
                     }
                 } else {
                     val pkg = group.first().sbn.packageName
                     val isExpanded = expandedGroups[pkg] == true
                     item(key = "group_$pkg") {
-                        MagneticSwipeToDismiss(
-                            onDismiss = { group.forEach { interactor.dismissEvent(it) } },
-                            modifier = Modifier.animateItem(),
-                        ) {
-                            PrimaryCard {
-                                NotificationGroupCard(
-                                    notifications = group,
-                                    isExpanded = isExpanded,
-                                    onToggleExpand = { expandedGroups[pkg] = !isExpanded },
-                                    interactor = interactor,
-                                )
+                        StackedCard(reveal, index, Modifier.animateItem()) {
+                            MagneticSwipeToDismiss(
+                                onDismiss = { group.forEach { interactor.dismissEvent(it) } },
+                            ) {
+                                PrimaryCard {
+                                    NotificationGroupCard(
+                                        notifications = group,
+                                        isExpanded = isExpanded,
+                                        onToggleExpand = { expandedGroups[pkg] = !isExpanded },
+                                        interactor = interactor,
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         } else {
-            items(filteredEvents, key = { it.id }) { event ->
-                MagneticSwipeToDismiss(
-                    onDismiss = { interactor.dismissEvent(event) },
-                    modifier = Modifier.animateItem(),
-                ) {
-                    if (event is IslandEvent.Media) {
-                        MediaCard(event, interactor)
-                    } else {
-                        PrimaryCard {
-                            // Hoisted: the specs are read inside the non-composable transitionSpec.
-                            val motionScheme = MaterialTheme.motionScheme
-                            AnimatedContent(
-                                targetState = event,
-                                transitionSpec = {
-                                    ((fadeIn(motionScheme.defaultEffectsSpec()) +
-                                        scaleIn(
-                                            initialScale = 0.95f,
-                                            animationSpec = motionScheme.defaultSpatialSpec(),
-                                        )) togetherWith
-                                        (fadeOut(motionScheme.fastEffectsSpec()) +
-                                            scaleOut(
-                                                targetScale = 0.95f,
-                                                animationSpec = motionScheme.fastSpatialSpec(),
-                                            ))).using(sizeTransform = null)
-                                },
-                                contentKey = { it::class.simpleName + it.id },
-                                label = "expanded_card",
-                            ) { animatedEvent ->
-                                ExpandedEventContent(animatedEvent, interactor, hapticsViewModelFactory)
+            itemsIndexed(filteredEvents, key = { _, it -> it.id }) { index, event ->
+                StackedCard(reveal, index, Modifier.animateItem()) {
+                    MagneticSwipeToDismiss(onDismiss = { interactor.dismissEvent(event) }) {
+                        if (event is IslandEvent.Media) {
+                            MediaCard(event, interactor)
+                        } else {
+                            val context = LocalContext.current
+                            val tapModifier =
+                                if (event.contentIntent != null) {
+                                    Modifier.clickable {
+                                        if (event.contentIntent.trySendWithBal(context)) {
+                                            interactor.collapseIsland()
+                                        }
+                                    }
+                                } else {
+                                    Modifier
+                                }
+                            PrimaryCard(modifier = tapModifier) {
+                                // Hoisted: the specs are read inside the non-composable transitionSpec.
+                                val motionScheme = MaterialTheme.motionScheme
+                                AnimatedContent(
+                                    targetState = event,
+                                    transitionSpec = {
+                                        ((fadeIn(motionScheme.defaultEffectsSpec()) +
+                                            scaleIn(
+                                                initialScale = 0.95f,
+                                                animationSpec = motionScheme.defaultSpatialSpec(),
+                                            )) togetherWith
+                                            (fadeOut(motionScheme.fastEffectsSpec()) +
+                                                scaleOut(
+                                                    targetScale = 0.95f,
+                                                    animationSpec = motionScheme.fastSpatialSpec(),
+                                                ))).using(sizeTransform = null)
+                                    },
+                                    contentKey = { it::class.simpleName + it.id },
+                                    label = "expanded_card",
+                                ) { animatedEvent ->
+                                    ExpandedEventContent(
+                                        animatedEvent,
+                                        interactor,
+                                        hapticsViewModelFactory,
+                                    )
+                                }
                             }
                         }
                     }
@@ -254,9 +280,7 @@ internal fun CallExpanded(event: IslandEvent.Call, interactor: IslandActions) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable {
-                try { event.sbn.notification?.contentIntent?.sendWithBal(context) }
-                catch (_: Exception) {}
-                interactor.collapseIsland()
+                if (event.contentIntent.trySendWithBal(context)) interactor.collapseIsland()
             },
         verticalArrangement = Arrangement.spacedBy(SpaceMd),
     ) {
@@ -313,6 +337,32 @@ internal fun CallExpanded(event: IslandEvent.Call, interactor: IslandActions) {
             )
         }
 
+        if (!isIncoming && (event.speaker != null || event.mute != null)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(SpaceLg),
+            ) {
+                event.speaker?.let {
+                    CallToggleButton(
+                        toggle = it,
+                        label = stringResource(R.string.ax_dynamic_bar_call_speaker),
+                        icon = Icons.Filled.VolumeUp,
+                        tone = tone,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                event.mute?.let {
+                    CallToggleButton(
+                        toggle = it,
+                        label = stringResource(R.string.ax_dynamic_bar_call_mute),
+                        icon = Icons.Filled.MicOff,
+                        tone = tone,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+
         // Action buttons
         if (event.actions.isNotEmpty()) {
             Row(
@@ -333,6 +383,11 @@ internal fun CallExpanded(event: IslandEvent.Call, interactor: IslandActions) {
                     }
                     ExpressivePillButton(
                         label = action.label.toString(),
+                        icon = when {
+                            isDestructive -> Icons.Filled.CallEnd
+                            isAnswer -> Icons.Filled.Call
+                            else -> null
+                        },
                         contentColor = tint,
                         backgroundColor = tint.copy(alpha = AlphaIconBg),
                         modifier = Modifier.weight(1f),
@@ -346,6 +401,32 @@ internal fun CallExpanded(event: IslandEvent.Call, interactor: IslandActions) {
             }
         }
     }
+}
+
+// Lit while on; flips at once and settles on the state the next notification update reports.
+@Composable
+private fun CallToggleButton(
+    toggle: IslandEvent.CallToggle,
+    label: String,
+    icon: ImageVector,
+    tone: IslandTone,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    var on by remember(toggle) { mutableStateOf(toggle.on) }
+    ExpressivePillButton(
+        label = label,
+        icon = icon,
+        contentColor = if (on) tone.onTint else OnCardText,
+        backgroundColor = if (on) tone.tint else ActionBg,
+        modifier = modifier,
+        onClick = {
+            try {
+                toggle.intent.sendWithBal(context)
+                on = !on
+            } catch (_: Exception) {}
+        },
+    )
 }
 
 @Composable
@@ -372,12 +453,13 @@ private fun CallElapsedTimer(startTimeMs: Long, color: Color) {
  * painted here.
  */
 @Composable
-internal fun PrimaryCard(content: @Composable () -> Unit) {
+internal fun PrimaryCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(
         modifier =
             Modifier.fillMaxWidth()
                 .clip(ShapeCard)
-                .islandBlur(RadiusCard, CardBg)
+                .islandCard(RadiusCard)
+                .then(modifier)
     ) {
         Box(modifier = Modifier.padding(SpaceXxl)) { content() }
     }
