@@ -80,6 +80,17 @@ class EdgeLightView(context: Context) : FrameLayout(context) {
 
     private val roundedPath = Path()
     private val roundedRect = RectF()
+    private val pathMeasure = PathMeasure()
+    private val effectPath = Path()
+    private val effectPaint = Paint()
+    private val posTmp = FloatArray(2)
+    private val tanTmp = FloatArray(2)
+    private val shaderMatrix = Matrix()
+    private var rainbowShader: Shader? = null
+    private var fadeShader: LinearGradient? = null
+    private var fadeShaderColor = 0
+    private var fadeShaderLength = 0f
+    private var fadeShaderCentered = false
     private var cornerRadius: Float = 0f
     private var pathLength: Float = 0f
 
@@ -170,6 +181,8 @@ class EdgeLightView(context: Context) : FrameLayout(context) {
                 override fun onAnimationEnd(animation: Animator) {
                     visible = false
                     pulseAnimator = null
+                    stopEffectAnimation()
+                    stopRainbowAnimation()
                 }
 
                 override fun onAnimationCancel(animation: Animator) {
@@ -306,16 +319,16 @@ class EdgeLightView(context: Context) : FrameLayout(context) {
         edgePaint.alpha = 255
         edgePaint.maskFilter = null
 
-        val measure = PathMeasure(roundedPath, false)
+        val measure = pathMeasure.apply { setPath(roundedPath, false) }
         pathLength = measure.length
         val segments = 100
         val waveAmplitude = edgePaint.strokeWidth * 0.5f
 
-        val wavePath = Path()
+        val wavePath = effectPath.apply { reset() }
+        val pos = posTmp
+        val tan = tanTmp
         for (i in 0..segments) {
             val distance = (i.toFloat() / segments) * pathLength
-            val pos = FloatArray(2)
-            val tan = FloatArray(2)
             measure.getPosTan(distance, pos, tan)
 
             val waveOffset = sin((effectProgress * 2 * PI + (i.toFloat() / segments) * 4 * PI)).toFloat() * waveAmplitude
@@ -353,7 +366,7 @@ class EdgeLightView(context: Context) : FrameLayout(context) {
             )
         }
 
-        val sparklePaint = Paint(edgePaint).apply { strokeCap = Paint.Cap.ROUND }
+        val sparklePaint = effectPaint.apply { set(edgePaint); strokeCap = Paint.Cap.ROUND }
         sparkles.forEach { sparkle ->
             sparkle.lifetime -= 0.03f
             val alpha = (sparkle.lifetime * 255).toInt().coerceIn(0, 255)
@@ -370,14 +383,14 @@ class EdgeLightView(context: Context) : FrameLayout(context) {
         edgePaint.maskFilter = null
         canvas.drawPath(roundedPath, edgePaint)
 
-        val measure = PathMeasure(roundedPath, false)
+        val measure = pathMeasure.apply { setPath(roundedPath, false) }
         pathLength = measure.length
 
         sparkles.removeAll { it.lifetime <= 0f }
 
         if (sparkles.size < 20 && Random.nextFloat() < 0.3f) {
             val distance = Random.nextFloat() * pathLength
-            val pos = FloatArray(2)
+            val pos = posTmp
             measure.getPosTan(distance, pos, null)
 
             sparkles.add(
@@ -390,7 +403,7 @@ class EdgeLightView(context: Context) : FrameLayout(context) {
             )
         }
 
-        val sparklePaint = Paint(edgePaint).apply { strokeCap = Paint.Cap.ROUND }
+        val sparklePaint = effectPaint.apply { set(edgePaint); strokeCap = Paint.Cap.ROUND }
         sparkles.forEach { sparkle ->
             sparkle.lifetime -= 0.03f
             val alpha = (sparkle.lifetime * 255).toInt().coerceIn(0, 255)
@@ -416,19 +429,12 @@ class EdgeLightView(context: Context) : FrameLayout(context) {
             val offset = (effectProgress + i.toFloat() / numChasers) % 1f
             val centerY = offset * height
 
-            val gradient = LinearGradient(
-                0f, centerY - segmentLength,
-                0f, centerY + segmentLength,
-                intArrayOf(
-                    0x00000000 or (edgePaint.color and 0x00FFFFFF),
-                    edgePaint.color,
-                    0x00000000 or (edgePaint.color and 0x00FFFFFF)
-                ),
-                floatArrayOf(0f, 0.5f, 1f),
-                Shader.TileMode.CLAMP
-            )
+            val gradient = getFadeShader(edgePaint.color, segmentLength, true)
+            shaderMatrix.setTranslate(0f, centerY - segmentLength)
+            gradient.setLocalMatrix(shaderMatrix)
 
-            val chaserPaint = Paint(edgePaint).apply {
+            val chaserPaint = effectPaint.apply {
+                set(edgePaint)
                 shader = gradient
                 alpha = 255
             }
@@ -455,7 +461,7 @@ class EdgeLightView(context: Context) : FrameLayout(context) {
         edgePaint.maskFilter = null
         canvas.drawPath(roundedPath, edgePaint)
 
-        val measure = PathMeasure(roundedPath, false)
+        val measure = pathMeasure.apply { setPath(roundedPath, false) }
         pathLength = measure.length
         val segmentLength = pathLength * 0.15f
         val numChasers = 3
@@ -464,13 +470,13 @@ class EdgeLightView(context: Context) : FrameLayout(context) {
             val offset = (effectProgress + i.toFloat() / numChasers) % 1f
             val centerDistance = offset * pathLength
 
-            val chaserPath = Path()
+            val chaserPath = effectPath.apply { reset() }
             val startDist = (centerDistance - segmentLength).coerceAtLeast(0f)
             val endDist = (centerDistance + segmentLength).coerceAtMost(pathLength)
 
             measure.getSegment(startDist, endDist, chaserPath, true)
 
-            val chaserPaint = Paint(edgePaint).apply { alpha = 255 }
+            val chaserPaint = effectPaint.apply { set(edgePaint); alpha = 255 }
             canvas.drawPath(chaserPath, chaserPaint)
         }
     }
@@ -486,17 +492,12 @@ class EdgeLightView(context: Context) : FrameLayout(context) {
 
         val cometY = effectProgress * height
 
-        val gradient = LinearGradient(
-            0f,
-            (cometY - tailLength).coerceAtLeast(0f),
-            0f,
-            cometY,
-            intArrayOf(0x00000000 or (edgePaint.color and 0x00FFFFFF), edgePaint.color),
-            null,
-            Shader.TileMode.CLAMP
-        )
+        val gradient = getFadeShader(edgePaint.color, tailLength, false)
+        shaderMatrix.setTranslate(0f, cometY - tailLength)
+        gradient.setLocalMatrix(shaderMatrix)
 
-        val cometPaint = Paint(edgePaint).apply {
+        val cometPaint = effectPaint.apply {
+            set(edgePaint)
             shader = gradient
             alpha = 255
             strokeWidth = edgePaint.strokeWidth * 1.5f
@@ -523,16 +524,17 @@ class EdgeLightView(context: Context) : FrameLayout(context) {
         edgePaint.maskFilter = null
         canvas.drawPath(roundedPath, edgePaint)
 
-        val measure = PathMeasure(roundedPath, false)
+        val measure = pathMeasure.apply { setPath(roundedPath, false) }
         pathLength = measure.length
         val tailLength = pathLength * 0.2f
         val cometDistance = effectProgress * pathLength
 
-        val cometPath = Path()
+        val cometPath = effectPath.apply { reset() }
         val startDist = (cometDistance - tailLength).coerceAtLeast(0f)
         measure.getSegment(startDist, cometDistance, cometPath, true)
 
-        val cometPaint = Paint(edgePaint).apply {
+        val cometPaint = effectPaint.apply {
+            set(edgePaint)
             alpha = 255
             strokeWidth = edgePaint.strokeWidth * 1.5f
         }
@@ -548,22 +550,46 @@ class EdgeLightView(context: Context) : FrameLayout(context) {
     }
 
     private fun _updateRainbowGradient() {
-        edgePaint.shader = when (edgeStyle) {
-            STYLE_ROUNDED -> {
-                val matrix = Matrix()
-                matrix.postRotate(rainbowRotation, width / 2f, height / 2f)
-                SweepGradient(width / 2f, height / 2f, RAINBOW, null).also {
-                    it.setLocalMatrix(matrix)
-                }
-            }
-            else -> {
-                val offset = (rainbowRotation / 360f) * height
-                LinearGradient(
-                    0f, -offset, 0f, height.toFloat() - offset,
-                    RAINBOW, null, Shader.TileMode.REPEAT
-                )
-            }
+        rainbowShader = when (edgeStyle) {
+            STYLE_ROUNDED -> SweepGradient(width / 2f, height / 2f, RAINBOW, null)
+            else -> LinearGradient(
+                0f, 0f, 0f, height.toFloat(),
+                RAINBOW, null, Shader.TileMode.REPEAT
+            )
         }
+        updateRainbowMatrix()
+        edgePaint.shader = rainbowShader
+    }
+
+    private fun updateRainbowMatrix() {
+        val shader = rainbowShader ?: return
+        if (shader is SweepGradient) {
+            shaderMatrix.setRotate(rainbowRotation, width / 2f, height / 2f)
+        } else {
+            shaderMatrix.setTranslate(0f, -(rainbowRotation / 360f) * height)
+        }
+        shader.setLocalMatrix(shaderMatrix)
+    }
+
+    private fun getFadeShader(color: Int, length: Float, centered: Boolean): LinearGradient {
+        val cached = fadeShader
+        if (cached != null && fadeShaderColor == color && fadeShaderLength == length
+                && fadeShaderCentered == centered) {
+            return cached
+        }
+        val clear = color and 0x00FFFFFF
+        val shader = if (centered) {
+            LinearGradient(0f, 0f, 0f, length * 2, intArrayOf(clear, color, clear),
+                floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+        } else {
+            LinearGradient(0f, 0f, 0f, length, intArrayOf(clear, color),
+                null, Shader.TileMode.CLAMP)
+        }
+        fadeShader = shader
+        fadeShaderColor = color
+        fadeShaderLength = length
+        fadeShaderCentered = centered
+        return shader
     }
 
     private fun startRainbowAnimation() {
@@ -578,7 +604,7 @@ class EdgeLightView(context: Context) : FrameLayout(context) {
             interpolator = android.view.animation.LinearInterpolator()
             addUpdateListener { animator ->
                 rainbowRotation = animator.animatedValue as Float
-                _updateRainbowGradient()
+                updateRainbowMatrix()
                 invalidate()
             }
             addListener(object : AnimatorListenerAdapter() {

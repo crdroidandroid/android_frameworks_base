@@ -51,9 +51,8 @@ constructor(
 
     private var currentSettings = settingsRepo.currentSettings()
 
-    private var job: Job? = null
-
     private var isDozing = false
+    private var keyguardShowing = false
 
     private var lastNotificationKey: String? = null
     private var lastNotificationText: CharSequence? = null
@@ -65,7 +64,12 @@ constructor(
         INSTANCE = this
 
         ScrimUtils.get().addListener(this)
-        updateView()
+        scope.launch {
+            settingsRepo.settingsFlow.collect {
+                currentSettings = it
+                updateView()
+            }
+        }
     }
 
     fun getEdgeLightView(): FrameLayout = edgeLightView
@@ -82,20 +86,18 @@ constructor(
         }
 
     private fun updateView() {
-        job?.cancel()
-        job = scope.launch {
-            currentSettings = settingsRepo.settingsFlow.first()
-            if (!currentSettings.isEnabled) {
-                edgeLightView.pulseRunning = false
-                edgeLightView.visible = false
-            } else {
-                edgeLightView.paintColor = getColor()
-                edgeLightView.userPulseCount = currentSettings.pulseCount
-                edgeLightView.userStrokeWidth = currentSettings.strokeWidth
-                edgeLightView.edgeStyle = currentSettings.edgeStyle
-                edgeLightView.animationEffect = currentSettings.animationEffect
-            }
+        if (!currentSettings.isEnabled) {
+            edgeLightView.pulseRunning = false
+            edgeLightView.visible = false
+            listener.removeNotificationHandler(this)
+            return
         }
+        if (keyguardShowing) listener.addNotificationHandler(this)
+        edgeLightView.paintColor = getColor()
+        edgeLightView.userPulseCount = currentSettings.pulseCount
+        edgeLightView.userStrokeWidth = currentSettings.strokeWidth
+        edgeLightView.edgeStyle = currentSettings.edgeStyle
+        edgeLightView.animationEffect = currentSettings.animationEffect
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
@@ -128,8 +130,8 @@ constructor(
     }
 
     override fun onDozingChanged(dozing: Boolean) {
-        if (!currentSettings.isEnabled) return
         isDozing = dozing
+        if (!currentSettings.isEnabled) return
         if (!isDozing) {
             edgeLightView.pulseRunning = false
             edgeLightView.visible = false
@@ -137,6 +139,7 @@ constructor(
     }
 
     override fun onKeyguardShowingChanged(showing: Boolean) {
+        keyguardShowing = showing
         if (!currentSettings.isEnabled) return
         if (!showing) {
             edgeLightView.pulseRunning = false
@@ -170,6 +173,11 @@ constructor(
             visible = true
             pulseRunning = true
         }
+    }
+
+    override fun onUserChanged() {
+        currentSettings = settingsRepo.currentSettings()
+        updateView()
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap) {}
