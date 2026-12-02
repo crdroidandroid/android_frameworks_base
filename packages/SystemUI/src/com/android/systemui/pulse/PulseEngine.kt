@@ -17,7 +17,6 @@
 package com.android.systemui.pulse
 
 import android.content.Context
-import kotlinx.coroutines.*
 import kotlin.math.log10
 import kotlin.math.roundToInt
 
@@ -26,37 +25,31 @@ class PulseEngine(
     private val settingsRepo: PulseSettingsRepository,
     private val onDataProcessed: (FloatArray) -> Unit
 ) {
-    private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
-
-    private var fftAverage: Array<FFTAverage>? = null
+    private var fftAverage: Array<FFTAverage> = emptyArray()
 
     fun processFFT(data: ByteArray) {
-        scope.launch {
-            val barCount = settingsRepo.getBarCount()
-            if (fftAverage == null || fftAverage!!.size != barCount) {
-                fftAverage = Array(barCount) { FFTAverage() }
-            }
-            val heightMultiplier = settingsRepo.getHeightMultiplier()
-            val output = FloatArray(barCount)
-            for (i in 0 until barCount) {
-                val realIndex = i * 2 + 2
-                val imagIndex = i * 2 + 3
-                if (realIndex >= data.size || imagIndex >= data.size) continue
-                val rfk = data[realIndex].toInt()
-                val ifk = data[imagIndex].toInt()
-                val magnitude = (rfk * rfk + ifk * ifk).toFloat()
-                var dbValue = if (magnitude > 0) (10 * log10(magnitude.toDouble())).toInt() else 0
-                dbValue = fftAverage!![i].average(dbValue)
-                output[i] = dbValue * FUDGE_FACTOR * heightMultiplier
-            }
-            withContext(Dispatchers.Main) {
-                onDataProcessed(output)
-            }
+        val barCount = settingsRepo.getBarCount()
+        if (fftAverage.size != barCount) {
+            fftAverage = Array(barCount) { FFTAverage() }
         }
+        val heightMultiplier = settingsRepo.getHeightMultiplier()
+        val output = FloatArray(barCount)
+        for (i in 0 until barCount) {
+            val realIndex = i * 2 + 2
+            val imagIndex = i * 2 + 3
+            if (realIndex >= data.size || imagIndex >= data.size) continue
+            val rfk = data[realIndex].toInt()
+            val ifk = data[imagIndex].toInt()
+            val magnitude = (rfk * rfk + ifk * ifk).toFloat()
+            var dbValue = if (magnitude > 0) (10 * log10(magnitude.toDouble())).toInt() else 0
+            dbValue = fftAverage[i].average(dbValue)
+            output[i] = dbValue * FUDGE_FACTOR * heightMultiplier
+        }
+        onDataProcessed(output)
     }
 
     fun stop() {
-        scope.cancel()
+        fftAverage = emptyArray()
     }
 
     companion object {
@@ -69,19 +62,17 @@ class PulseEngine(
             private const val WINDOW_LENGTH = 2
         }
 
-        private val window = ArrayDeque<Float>(WINDOW_LENGTH)
+        private val window = FloatArray(WINDOW_LENGTH)
+        private var count = 0
+        private var index = 0
         private var average = 0f
 
         fun average(db: Int): Int {
-            if (window.size >= WINDOW_LENGTH) {
-                val removed = window.removeFirst()
-                average -= removed
-            }
-
             val newVal = db / WINDOW_LENGTH.toFloat()
+            if (count == WINDOW_LENGTH) average -= window[index] else count++
+            window[index] = newVal
             average += newVal
-            window.addLast(newVal)
-
+            index = (index + 1) % WINDOW_LENGTH
             return average.roundToInt()
         }
     }
