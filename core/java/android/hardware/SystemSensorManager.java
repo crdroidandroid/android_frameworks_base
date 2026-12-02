@@ -31,14 +31,11 @@ import android.compat.annotation.ChangeId;
 import android.compat.annotation.EnabledAfter;
 import android.compat.annotation.UnsupportedAppUsage;
 import android.content.BroadcastReceiver;
-import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ApplicationInfo;
-import android.database.ContentObserver;
 import android.hardware.sensor.ISensorClientListener;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -47,6 +44,7 @@ import android.os.MemoryFile;
 import android.os.MessageQueue;
 import android.provider.Settings;
 import android.text.TextUtils;
+import android.util.ArraySet;
 import android.util.Log;
 import android.util.SparseArray;
 import android.util.SparseBooleanArray;
@@ -66,7 +64,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Sensor manager implementation that communicates with the built-in
@@ -157,9 +154,9 @@ public class SystemSensorManager extends SensorManager {
 
     private Optional<Boolean> mHasHighSamplingRateSensorsPermission = Optional.empty();
 
-    private String mBlockedPackageList;
-    private final Set<String> mBlockedApps =
-        Collections.newSetFromMap(new ConcurrentHashMap<>());
+    private static final Object sBlockedAppsLock = new Object();
+    private static String sBlockedPackageList;
+    private static Set<String> sBlockedApps = Collections.emptySet();
 
     private static ISensorClientListener sSensorClientListener;
 
@@ -205,12 +202,6 @@ public class SystemSensorManager extends SensorManager {
                 mHandleToSensor.put(sensor.getHandle(), sensor);
             }
         }
-
-        parsePackageList();
-
-        SettingsObserver observer = new SettingsObserver(
-                new Handler(mMainLooper));
-        observer.observe();
     }
 
     /** @hide */
@@ -291,74 +282,38 @@ public class SystemSensorManager extends SensorManager {
         return mFullDynamicSensorsList;
     }
 
-    private void parsePackageList() {
-        String blockedApp = Settings.Global.getString(mContext.getContentResolver(),
-                    Settings.Global.SENSOR_BLOCKED_APP);
-        if (blockedApp == null) {
-            blockedApp = TextUtils.join("|", mContext.getResources().getStringArray(
+    private Set<String> getBlockedApps() {
+        String list = Settings.Global.getString(mContext.getContentResolver(),
+                Settings.Global.SENSOR_BLOCKED_APP);
+        if (list == null) {
+            list = TextUtils.join("|", mContext.getResources().getStringArray(
                     com.android.internal.R.array.config_blockPackagesSensorDrain));
         }
-        splitAndAddToArrayList(blockedApp, "\\|");
-    }
-
-    private void savePackageList(ArrayList<String> arrayList) {
-        String setting = Settings.Global.SENSOR_BLOCKED_APP;
-
-        List<String> settings = new ArrayList<String>();
-        for (String app : arrayList) {
-            settings.add(app.toString());
-        }
-        final String value = TextUtils.join("|", settings);
-        if (TextUtils.equals(setting, Settings.Global.SENSOR_BLOCKED_APP)) {
-            mBlockedPackageList = value;
-        }
-        Settings.Global.putString(mContext.getContentResolver(),
-                setting, value);
-    }
-
-    private void addBlockedApp(String packageName) {
-        if (mBlockedApps.add(packageName)) {
-            savePackageList(new ArrayList<>(mBlockedApps));
+        synchronized (sBlockedAppsLock) {
+            if (!list.equals(sBlockedPackageList)) {
+                final Set<String> apps = new ArraySet<>();
+                for (String app : TextUtils.split(list, "\\|")) {
+                    final String v = app.trim();
+                    if (!v.isEmpty()) apps.add(v);
+                }
+                sBlockedApps = apps;
+                sBlockedPackageList = list;
+            }
+            return sBlockedApps;
         }
     }
 
     private boolean isBlockedApp(String packageName) {
-        return mBlockedApps.contains(packageName);
+        return getBlockedApps().contains(packageName);
     }
 
     public void notePackageUninstalled(String pkgName) {
-        if (mBlockedApps.remove(pkgName)) {
-            savePackageList(new ArrayList<>(mBlockedApps));
-        }
-    }
-
-    private void splitAndAddToArrayList(String baseString, String separator) {
-        mBlockedApps.clear();
-        if (baseString != null) {
-            for (String s : TextUtils.split(baseString, separator)) {
-                final String v = s.trim();
-                if (!v.isEmpty()) mBlockedApps.add(v);
-            }
-        }
-    }
-
-    class SettingsObserver extends ContentObserver {
-        SettingsObserver(Handler handler) {
-            super(handler);
-        }
-
-        void observe() {
-            ContentResolver resolver = mContext.getContentResolver();
-            resolver.registerContentObserver(Settings.Global.getUriFor(
-                    Settings.Global.SENSOR_BLOCKED_APP), false, this);
-            resolver.registerContentObserver(Settings.Global.getUriFor(
-                    Settings.Global.SENSOR_BLOCK), false, this);
-        }
-
-        @Override
-        public void onChange(boolean selfChange, Uri uri) {
-            parsePackageList();
-        }
+        final Set<String> apps = getBlockedApps();
+        if (!apps.contains(pkgName)) return;
+        final ArrayList<String> list = new ArrayList<>(apps);
+        list.remove(pkgName);
+        Settings.Global.putString(mContext.getContentResolver(),
+                Settings.Global.SENSOR_BLOCKED_APP, TextUtils.join("|", list));
     }
 
     /** @hide */
