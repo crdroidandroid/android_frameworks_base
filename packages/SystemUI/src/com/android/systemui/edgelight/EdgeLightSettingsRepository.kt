@@ -83,7 +83,7 @@ class EdgeLightSettingsRepository(context: Context) {
                 trySend(Settings.System.getIntForUser(resolver, key, default, UserHandle.USER_CURRENT))
             }
         }
-        resolver.registerContentObserver(uri, false, observer)
+        resolver.registerContentObserver(uri, false, observer, UserHandle.USER_ALL)
         trySend(Settings.System.getIntForUser(resolver, key, default, UserHandle.USER_CURRENT))
         awaitClose { resolver.unregisterContentObserver(observer) }
     }.distinctUntilChanged()
@@ -95,7 +95,7 @@ class EdgeLightSettingsRepository(context: Context) {
                 trySend(Settings.System.getStringForUser(resolver, key, UserHandle.USER_CURRENT) ?: default)
             }
         }
-        resolver.registerContentObserver(uri, false, observer)
+        resolver.registerContentObserver(uri, false, observer, UserHandle.USER_ALL)
         trySend(Settings.System.getStringForUser(resolver, key, UserHandle.USER_CURRENT) ?: default)
         awaitClose { resolver.unregisterContentObserver(observer) }
     }.distinctUntilChanged()
