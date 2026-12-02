@@ -67,7 +67,7 @@ class PulseView @JvmOverloads constructor(
                 for (i in processedHeights.indices) processedHeights[i] *= scale
             }
             renderer?.updateHeights(processedHeights)
-            postInvalidate()
+            invalidate()
         }
     }
 

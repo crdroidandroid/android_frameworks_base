@@ -132,5 +132,8 @@ class PulseRenderer(
 
     fun cleanup() {
         style.cleanup()
+        lastViewW = 0
+        lastViewH = 0
+        lastDataSize = -1
     }
 }
