@@ -84,9 +84,15 @@
     <string name="ax_dynamic_bar_hotspot_devices"><xliff:g id="count" example="3">%d</xliff:g> dispositivos</string>
     <string name="ax_dynamic_bar_wireless_charging">Carga inalámbrica</string>
     <string name="ax_dynamic_bar_until_full">hasta que se complete</string>
+    <string name="ax_dynamic_bar_charger_current">Actual</string>
+    <string name="ax_dynamic_bar_charger_power">Encendido</string>
+    <string name="ax_dynamic_bar_charger_voltage">Voltaje</string>
+    <string name="ax_dynamic_bar_charger_temperature">Temperatura</string>
     <string name="ax_dynamic_bar_battery_saver">Ahorro de batería</string>
     <string name="ax_dynamic_bar_call">Llamada</string>
     <string name="ax_dynamic_bar_incoming_call">Llamada entrante</string>
+    <string name="ax_dynamic_bar_call_speaker">Altavoz</string>
+    <string name="ax_dynamic_bar_call_mute">Silencio</string>
     <string name="ax_dynamic_bar_connected">Conectado</string>
     <string name="ax_dynamic_bar_disconnect">Desconectar</string>
     <string name="ax_dynamic_bar_no_devices">No hay dispositivos</string>
