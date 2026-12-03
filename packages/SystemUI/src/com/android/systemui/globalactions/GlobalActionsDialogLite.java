@@ -28,7 +28,6 @@ import static android.view.WindowManager.TAKE_SCREENSHOT_SELECTED_REGION;
 import static com.android.internal.widget.LockPatternUtils.StrongAuthTracker.SOME_AUTH_REQUIRED_AFTER_USER_REQUEST;
 import static com.android.internal.widget.LockPatternUtils.StrongAuthTracker.STRONG_AUTH_NOT_REQUIRED;
 import static com.android.internal.widget.LockPatternUtils.StrongAuthTracker.STRONG_AUTH_REQUIRED_AFTER_USER_LOCKDOWN;
-import static com.android.systemui.shared.system.BlurUtils.isVolumeAndPowerBlurEnabled;
 import static com.android.systemui.util.kotlin.JavaAdapterKt.collectFlow;
 
 import android.animation.Animator;
@@ -103,6 +102,7 @@ import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.ImageView.ScaleType;
 import android.widget.LinearLayout;
+import android.widget.ListAdapter;
 import android.widget.ListPopupWindow;
 import android.widget.TextView;
 import android.window.OnBackInvokedCallback;
@@ -158,6 +158,7 @@ import com.android.systemui.scrim.ScrimDrawable;
 import com.android.systemui.settings.UserTracker;
 import com.android.systemui.shade.ShadeController;
 import com.android.systemui.shade.ShadeDisplayAware;
+import com.android.systemui.statusbar.BlurUtils;
 import com.android.systemui.statusbar.VibratorHelper;
 import com.android.systemui.statusbar.phone.DialogDelegate;
 import com.android.systemui.statusbar.phone.LightBarController;
@@ -303,7 +304,6 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
     private final boolean mIsTv;
     private final boolean mHasVibrator;
     private final boolean mShowSilentToggle;
-    private final boolean mTranslucentPowerMenu;
     @NonNull
     private final EmergencyAffordanceManager mEmergencyAffordanceManager;
     @NonNull
@@ -506,9 +506,6 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         mPowerManager = powerManager;
         mPackageManager = packageManager;
         mDelegateFactory = delegateFactory;
-        mTranslucentPowerMenu =
-                resources.getBoolean(
-                        com.android.systemui.res.R.bool.config_translucentStandalonePowerMenu);
 
         mHandler = new Handler(mMainHandler.getLooper()) {
             public void handleMessage(@NonNull Message msg) {
@@ -683,11 +680,6 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         WindowManager.LayoutParams attrs = dialog.getWindow().getAttributes();
         attrs.setTitle("GlobalActionsDialogLite");
         attrs.layoutInDisplayCutoutMode = LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
-        if (isVolumeAndPowerBlurEnabled() && mTranslucentPowerMenu) {
-            attrs.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
-            attrs.setBlurBehindRadius(mContext.getResources().getDimensionPixelSize(
-                    com.android.systemui.res.R.dimen.global_actions_blur_radius));
-        }
         dialog.getWindow().setAttributes(attrs);
         // Don't acquire soft keyboard focus, to avoid destroying state when capturing bugreports
         dialog.getWindow().addFlags(FLAG_ALT_FOCUSABLE_IM);
@@ -3014,6 +3006,8 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         private final GestureDetector mGestureDetector;
         @NonNull
         private final DeviceEntryInteractor mDeviceEntryInteractor;
+        @NonNull
+        private final BlurUtils mBlurUtils;
 
         @VisibleForTesting
         @Nullable
@@ -3030,6 +3024,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         @Nullable
         private ListPopupWindow mOverflowPopup;
         private float mInitialWindowDimAmount;
+        private int mWindowBlurRadius;
 
         private final OnBackInvokedCallback mOnBackInvokedCallback = () -> {
             logOnBackInvocation();
@@ -3108,7 +3103,8 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                 @NonNull AccessibilityManager accessibilityManager,
                 @NonNull DialogTransitionAnimator dialogTransitionAnimator,
                 @NonNull SystemUIDialog.Factory systemUIDialogFactory,
-                @NonNull DeviceEntryInteractor deviceEntryInteractor) {
+                @NonNull DeviceEntryInteractor deviceEntryInteractor,
+                @NonNull BlurUtils blurUtils) {
             mContext = context;
             mAdapter = adapter;
             mOverflowAdapter = overflowAdapter;
@@ -3133,6 +3129,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             mSystemUIDialogFactory = systemUIDialogFactory;
             mGestureDetector = new GestureDetector(context, mGestureListener);
             mDeviceEntryInteractor = deviceEntryInteractor;
+            mBlurUtils = blurUtils;
         }
 
         @NonNull
@@ -3152,6 +3149,17 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             window.setTitle(dialog.getContext().getString(
                     com.android.systemui.res.R.string.accessibility_quick_settings_power_menu));
             initializeLayout(dialog);
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            if (mBlurUtils.supportsBlursOnWindows()) {
+                mWindowBlurRadius = mContext.getResources().getDimensionPixelSize(
+                        com.android.systemui.res.R.dimen.global_actions_blur_radius);
+                window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+                window.getAttributes().setBlurBehindRadius(mWindowBlurRadius);
+                window.setDimAmount(0.54f);
+            } else {
+                mWindowBlurRadius = 0;
+                window.setDimAmount(0.88f);
+            }
             mInitialWindowDimAmount = window.getAttributes().dimAmount;
         }
 
@@ -3207,20 +3215,29 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             return popup;
         }
 
+        private Dialog showSubDialog(ListAdapter adapter) {
+            Window parentWindow = mCurrentDialog != null ? mCurrentDialog.getWindow() : null;
+            Drawable parentBackground = mGlobalActionsLayout != null
+                    ? mGlobalActionsLayout.getListView().getBackground() : null;
+            Dialog dialog = GlobalActionsPowerDialog.create(mContext, adapter, parentWindow,
+                    parentBackground, mInitialWindowDimAmount);
+            dialog.show();
+            return dialog;
+        }
+
         public void showPowerOptionsMenu() {
-            mPowerOptionsDialog = GlobalActionsPowerDialog.create(mContext, mPowerOptionsAdapter);
-            mPowerOptionsDialog.show();
+            dismissPowerOptions();
+            mPowerOptionsDialog = showSubDialog(mPowerOptionsAdapter);
         }
 
         public void showRestartOptionsMenu() {
-            mRestartOptionsDialog = GlobalActionsPowerDialog.create(mContext,
-                    mRestartOptionsAdapter);
-            mRestartOptionsDialog.show();
+            dismissRestartOptions();
+            mRestartOptionsDialog = showSubDialog(mRestartOptionsAdapter);
         }
 
         public void showUsersMenu() {
-            mUsersDialog = GlobalActionsPowerDialog.create(mContext, mUsersAdapter);
-            mUsersDialog.show();
+            dismissUsers();
+            mUsersDialog = showSubDialog(mUsersAdapter);
         }
 
         private void showPowerOverflowMenu(@NonNull SystemUIDialog dialog) {
@@ -3428,17 +3445,18 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
 
                 // Override the dialog dismiss so that we can animate in-window before dismissing
                 // the dialog.
-                mCurrentDialog.setDismissOverride(() ->
-                        startAnimation(mCurrentDialog, false /* isEnter */, /* then */ () -> {
-                            if (mCurrentDialog != null) {
-                                mCurrentDialog.setDismissOverride(null);
-                            }
+                mCurrentDialog.setDismissOverride(() -> {
+                    dismissSubDialogs();
+                    startAnimation(mCurrentDialog, false /* isEnter */, /* then */ () -> {
+                        if (mCurrentDialog != null) {
+                            mCurrentDialog.setDismissOverride(null);
+                        }
 
-                            // Hide then dismiss to instantly dismiss.
-                            hide();
-                            dismiss();
-                        })
-                );
+                        // Hide then dismiss to instantly dismiss.
+                        hide();
+                        dismiss();
+                    });
+                });
             }
         }
 
@@ -3473,6 +3491,9 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
 
                 float alpha = isEnter ? progress : 1 - progress;
                 mGlobalActionsLayout.setAlpha(alpha);
+                if (mWindowBlurRadius > 0) {
+                    window.getAttributes().setBlurBehindRadius((int) (mWindowBlurRadius * alpha));
+                }
                 window.setDimAmount(mInitialWindowDimAmount * alpha);
 
                 // TODO(b/213872558): Support devices that don't have their power button on the
@@ -3540,11 +3561,15 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         }
 
         private void onDismiss() {
+            dismissSubDialogs();
+            mTopUiController.setRequestTopUi(false, TAG);
+        }
+
+        private void dismissSubDialogs() {
             dismissOverflow();
             dismissPowerOptions();
             dismissRestartOptions();
             dismissUsers();
-            mTopUiController.setRequestTopUi(false, TAG);
         }
 
         private void dismissOverflow() {
