@@ -84,9 +84,15 @@
     <string name="ax_dynamic_bar_hotspot_devices">أجهزة <xliff:g id="count" example="3">%d</xliff:g></string>
     <string name="ax_dynamic_bar_wireless_charging">الشحن اللاسلكي</string>
     <string name="ax_dynamic_bar_until_full">حتى الإكتمال</string>
+    <string name="ax_dynamic_bar_charger_current">Current</string>
+    <string name="ax_dynamic_bar_charger_power">Power</string>
+    <string name="ax_dynamic_bar_charger_voltage">Voltage</string>
+    <string name="ax_dynamic_bar_charger_temperature">Temp</string>
     <string name="ax_dynamic_bar_battery_saver">موفر البطارية</string>
     <string name="ax_dynamic_bar_call">الاتصال</string>
     <string name="ax_dynamic_bar_incoming_call">مكالمة واردة</string>
+    <string name="ax_dynamic_bar_call_speaker">Speaker</string>
+    <string name="ax_dynamic_bar_call_mute">Mute</string>
     <string name="ax_dynamic_bar_connected">متصل</string>
     <string name="ax_dynamic_bar_disconnect">غير متصل</string>
     <string name="ax_dynamic_bar_no_devices">لا توجد أجهزة</string>
