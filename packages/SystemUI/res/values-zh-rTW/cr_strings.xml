@@ -84,9 +84,15 @@
     <string name="ax_dynamic_bar_hotspot_devices"><xliff:g id="count" example="3">%d</xliff:g> 裝置</string>
     <string name="ax_dynamic_bar_wireless_charging">無線充電</string>
     <string name="ax_dynamic_bar_until_full">直至充飽</string>
+    <string name="ax_dynamic_bar_charger_current">Current</string>
+    <string name="ax_dynamic_bar_charger_power">Power</string>
+    <string name="ax_dynamic_bar_charger_voltage">Voltage</string>
+    <string name="ax_dynamic_bar_charger_temperature">Temp</string>
     <string name="ax_dynamic_bar_battery_saver">省電模式</string>
     <string name="ax_dynamic_bar_call">呼叫</string>
     <string name="ax_dynamic_bar_incoming_call">來電</string>
+    <string name="ax_dynamic_bar_call_speaker">Speaker</string>
+    <string name="ax_dynamic_bar_call_mute">Mute</string>
     <string name="ax_dynamic_bar_connected">已連線</string>
     <string name="ax_dynamic_bar_disconnect">中斷連線</string>
     <string name="ax_dynamic_bar_no_devices">沒有裝置</string>
