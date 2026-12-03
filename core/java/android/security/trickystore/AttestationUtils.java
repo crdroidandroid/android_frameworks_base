@@ -647,7 +647,7 @@ public final class AttestationUtils {
             Integer parsed = parsePatchLevel(level.system, isLong);
             if (parsed != null) return parsed;
         }
-        return convertPatchLevel(Build.VERSION.SECURITY_PATCH, isLong);
+        return getFallbackPatchLevel(isLong);
     }
 
     private static int getVendorPatchLevelFromConfig(
@@ -656,12 +656,7 @@ public final class AttestationUtils {
             Integer parsed = parsePatchLevel(level.vendor, isLong);
             if (parsed != null) return parsed;
         }
-        String vendor = SystemProperties.get("ro.vendor.build.security_patch", "");
-        if (!vendor.isEmpty()) {
-            Integer parsed = parsePatchLevel(vendor, isLong);
-            if (parsed != null) return parsed;
-        }
-        return convertPatchLevel(Build.VERSION.SECURITY_PATCH, isLong);
+        return getFallbackPatchLevel(isLong);
     }
 
     private static int getBootPatchLevelFromConfig(
@@ -670,7 +665,7 @@ public final class AttestationUtils {
             Integer parsed = parsePatchLevel(level.boot, isLong);
             if (parsed != null) return parsed;
         }
-        return convertPatchLevel(Build.VERSION.SECURITY_PATCH, isLong);
+        return getFallbackPatchLevel(isLong);
     }
 
     public static int getPatchLevel(boolean isLong) {
@@ -751,17 +746,23 @@ public final class AttestationUtils {
                 : date[0] * 100 + date[1];
     }
 
+    private static int getFallbackPatchLevel(boolean isLong) {
+        java.time.YearMonth now = java.time.YearMonth.now(java.time.ZoneOffset.UTC);
+        int year = now.getYear();
+        int month = now.getMonthValue();
+        return isLong ? year * 10000 + month * 100 + 5 : year * 100 + month;
+    }
+
     public static int convertPatchLevel(String patchString, boolean isLong) {
         int[] date = parsePatchDate(patchString);
         if (date != null) {
             return isLong ? date[0] * 10000 + date[1] * 100 + date[2]
                     : date[0] * 100 + date[1];
         }
-        // Fixed fallback instead of asserting today's date is a device security patch.
-        // Invalid configured patch levels are ignored above. Respect the requested form
-        // so vendor/boot (YYYYMMDD) do not fall back to a month-only value.
+        // An unparseable patch string must not silently attest a stale 202404 date; fall
+        // back to the current month so a blank/absent value still passes STRONG integrity.
         Log.e(TAG, "Invalid patch level format: " + patchString);
-        return isLong ? 20240401 : 202404;
+        return getFallbackPatchLevel(isLong);
     }
 
     public static byte[] computeModuleHash() {
