@@ -52,6 +52,8 @@ class ClockStyle @JvmOverloads constructor(
     private var currentClockView: View? = null
     private var clockStub: ViewStub? = null
     private var clockContainer: ViewGroup? = null
+    // Clock styles are sized by the stub, not by the root of their layouts
+    private var clockViewParams: RelativeLayout.LayoutParams? = null
 
     private val textClocks = ArrayList<TextClock>()
     private val styledTextViews = ArrayList<TextView>()
@@ -343,13 +345,16 @@ class ClockStyle @JvmOverloads constructor(
                 val inflated = stub.inflate()
                 currentClockView = inflated
                 clockContainer = inflated.parent as? ViewGroup
+                clockViewParams = inflated.layoutParams as? RelativeLayout.LayoutParams
                 clockStub = null
             } else {
                 clockContainer?.let { container ->
                     val inflated = LayoutInflater.from(context)
                         .inflate(CLOCK_LAYOUTS[clockStyle], container, false)
                     currentClockView = inflated
-                    container.addView(inflated)
+                    val params = clockViewParams?.let { RelativeLayout.LayoutParams(it) }
+                    if (params != null) container.addView(inflated, params)
+                    else container.addView(inflated)
                 }
             }
 
