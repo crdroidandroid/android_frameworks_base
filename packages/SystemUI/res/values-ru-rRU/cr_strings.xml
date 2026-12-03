@@ -84,9 +84,15 @@
     <string name="ax_dynamic_bar_hotspot_devices"><xliff:g id="count" example="3">%d</xliff:g> устройств</string>
     <string name="ax_dynamic_bar_wireless_charging">Беспроводная зарядка</string>
     <string name="ax_dynamic_bar_until_full">до полного</string>
+    <string name="ax_dynamic_bar_charger_current">Текущее</string>
+    <string name="ax_dynamic_bar_charger_power">Питание</string>
+    <string name="ax_dynamic_bar_charger_voltage">Напряжение</string>
+    <string name="ax_dynamic_bar_charger_temperature">Темп.</string>
     <string name="ax_dynamic_bar_battery_saver">Экономия заряда</string>
     <string name="ax_dynamic_bar_call">Вызов</string>
     <string name="ax_dynamic_bar_incoming_call">Входящий вызов</string>
+    <string name="ax_dynamic_bar_call_speaker">Динамик</string>
+    <string name="ax_dynamic_bar_call_mute">Без звука</string>
     <string name="ax_dynamic_bar_connected">Подключен</string>
     <string name="ax_dynamic_bar_disconnect">Отключить</string>
     <string name="ax_dynamic_bar_no_devices">Нет устройств</string>
