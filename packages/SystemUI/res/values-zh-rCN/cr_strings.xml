@@ -84,9 +84,15 @@
     <string name="ax_dynamic_bar_hotspot_devices"><xliff:g id="count" example="3">%d</xliff:g> 设备</string>
     <string name="ax_dynamic_bar_wireless_charging">无线充电</string>
     <string name="ax_dynamic_bar_until_full">直到充满</string>
+    <string name="ax_dynamic_bar_charger_current">Current</string>
+    <string name="ax_dynamic_bar_charger_power">Power</string>
+    <string name="ax_dynamic_bar_charger_voltage">Voltage</string>
+    <string name="ax_dynamic_bar_charger_temperature">Temp</string>
     <string name="ax_dynamic_bar_battery_saver">省电模式</string>
     <string name="ax_dynamic_bar_call">通话</string>
     <string name="ax_dynamic_bar_incoming_call">来电</string>
+    <string name="ax_dynamic_bar_call_speaker">Speaker</string>
+    <string name="ax_dynamic_bar_call_mute">Mute</string>
     <string name="ax_dynamic_bar_connected">已连接</string>
     <string name="ax_dynamic_bar_disconnect">断开连接</string>
     <string name="ax_dynamic_bar_no_devices">无设备</string>
