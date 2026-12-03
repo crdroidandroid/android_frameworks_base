@@ -72,8 +72,8 @@
     <string name="onthego_opacity_default">50%</string>
     <string name="onthego_restart_title">Reiniciar no interruptor da câmera</string>
     <string name="onthego_restart_summary">Reiniciar rapidamente a visualização quando a câmera mudar</string>
-    <string name="onthego_front_camera_title">Front camera</string>
-    <string name="onthego_front_camera_summary">Use the front camera instead of the rear</string>
+    <string name="onthego_front_camera_title"></string>
+    <string name="onthego_front_camera_summary"></string>
     <!-- Data usage info in QS footer -->
     <string name="usage_data">usado hoje</string>
     <string name="usage_data_weekly">usado essa semana</string>
@@ -88,7 +88,7 @@
     <string name="quick_settings_sound_label">Som</string>
     <string name="quick_settings_sound_ring">Campainha</string>
     <string name="quick_settings_sound_vibrate">Vibração</string>
-    <string name="quick_settings_sound_silent">Silent</string>
+    <string name="quick_settings_sound_silent"></string>
     <!-- CPUInfo tile -->
     <string name="quick_settings_cpuinfo_label">Informações da CPU</string>
     <!-- FPS Info tile -->
@@ -167,7 +167,7 @@
     <string name="ax_dynamic_bar_now_playing">Now Playing</string>
     <string name="ax_dynamic_bar_media_output">Media output</string>
     <string name="ax_dynamic_bar_sound_mode">Sound Mode</string>
-    <string name="ax_dynamic_bar_silent">Silent</string>
+    <string name="ax_dynamic_bar_silent"></string>
     <string name="ax_dynamic_bar_vibrate">Vibração</string>
     <string name="ax_dynamic_bar_ring">Campainha</string>
     <string name="ax_dynamic_bar_charging">Charging</string>
