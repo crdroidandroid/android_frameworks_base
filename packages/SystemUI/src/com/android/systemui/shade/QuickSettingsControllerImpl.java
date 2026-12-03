@@ -1136,8 +1136,8 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
     }
 
     private void setQsFullScreen(boolean qsFullScreen) {
-        mShadeRepository.setLegacyQsFullscreen(qsFullScreen);
         final boolean stackQsFullScreen = qsFullScreen && !mDualShade.isActive();
+        mShadeRepository.setLegacyQsFullscreen(stackQsFullScreen);
         mNotificationStackScrollLayoutController.setQsFullScreen(stackQsFullScreen);
         if (!SceneContainerFlag.isEnabled()) {
             mNotificationStackScrollLayoutController.setScrollingEnabled(
