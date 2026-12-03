@@ -103,6 +103,7 @@ import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.ImageView.ScaleType;
 import android.widget.LinearLayout;
+import android.widget.ListAdapter;
 import android.widget.ListPopupWindow;
 import android.widget.TextView;
 import android.window.OnBackInvokedCallback;
@@ -3207,19 +3208,29 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             return popup;
         }
 
+        private Dialog createSubDialog(ListAdapter adapter) {
+            Window parentWindow = mCurrentDialog != null ? mCurrentDialog.getWindow() : null;
+            Drawable parentBackground = mGlobalActionsLayout != null
+                    ? mGlobalActionsLayout.getListView().getBackground() : null;
+            return GlobalActionsPowerDialog.create(mContext, adapter, parentWindow,
+                    parentBackground);
+        }
+
         public void showPowerOptionsMenu() {
-            mPowerOptionsDialog = GlobalActionsPowerDialog.create(mContext, mPowerOptionsAdapter);
+            dismissPowerOptions();
+            mPowerOptionsDialog = createSubDialog(mPowerOptionsAdapter);
             mPowerOptionsDialog.show();
         }
 
         public void showRestartOptionsMenu() {
-            mRestartOptionsDialog = GlobalActionsPowerDialog.create(mContext,
-                    mRestartOptionsAdapter);
+            dismissRestartOptions();
+            mRestartOptionsDialog = createSubDialog(mRestartOptionsAdapter);
             mRestartOptionsDialog.show();
         }
 
         public void showUsersMenu() {
-            mUsersDialog = GlobalActionsPowerDialog.create(mContext, mUsersAdapter);
+            dismissUsers();
+            mUsersDialog = createSubDialog(mUsersAdapter);
             mUsersDialog.show();
         }
 
@@ -3428,17 +3439,18 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
 
                 // Override the dialog dismiss so that we can animate in-window before dismissing
                 // the dialog.
-                mCurrentDialog.setDismissOverride(() ->
-                        startAnimation(mCurrentDialog, false /* isEnter */, /* then */ () -> {
-                            if (mCurrentDialog != null) {
-                                mCurrentDialog.setDismissOverride(null);
-                            }
+                mCurrentDialog.setDismissOverride(() -> {
+                    dismissSubDialogs();
+                    startAnimation(mCurrentDialog, false /* isEnter */, /* then */ () -> {
+                        if (mCurrentDialog != null) {
+                            mCurrentDialog.setDismissOverride(null);
+                        }
 
-                            // Hide then dismiss to instantly dismiss.
-                            hide();
-                            dismiss();
-                        })
-                );
+                        // Hide then dismiss to instantly dismiss.
+                        hide();
+                        dismiss();
+                    });
+                });
             }
         }
 
@@ -3540,11 +3552,15 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         }
 
         private void onDismiss() {
+            dismissSubDialogs();
+            mTopUiController.setRequestTopUi(false, TAG);
+        }
+
+        private void dismissSubDialogs() {
             dismissOverflow();
             dismissPowerOptions();
             dismissRestartOptions();
             dismissUsers();
-            mTopUiController.setRequestTopUi(false, TAG);
         }
 
         private void dismissOverflow() {
