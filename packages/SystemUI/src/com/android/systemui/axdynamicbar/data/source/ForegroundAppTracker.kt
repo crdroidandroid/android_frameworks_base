@@ -6,6 +6,7 @@
 package com.android.systemui.axdynamicbar.data.source
 
 import android.app.ActivityManager
+import android.view.Display
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.shared.system.ActivityManagerWrapper
 import com.android.systemui.shared.system.TaskStackChangeListener
@@ -27,7 +28,8 @@ class ForegroundAppTracker @Inject constructor() {
     private val listener =
         object : TaskStackChangeListener {
             override fun onTaskMovedToFront(taskInfo: ActivityManager.RunningTaskInfo) {
-                if (listening) update(taskInfo)
+                // Floating windows such as LMOFreeform live on their own displays.
+                if (listening && taskInfo.displayId == Display.DEFAULT_DISPLAY) update(taskInfo)
             }
 
             override fun onTaskRemoved(taskId: Int) {
@@ -50,7 +52,11 @@ class ForegroundAppTracker @Inject constructor() {
     }
 
     private fun refresh() {
-        update(ActivityManagerWrapper.getInstance().runningTask)
+        update(
+            ActivityManagerWrapper.getInstance()
+                .getRunningTasks(false /* filterOnlyVisibleRecents */, Display.DEFAULT_DISPLAY)
+                .firstOrNull()
+        )
     }
 
     private fun update(task: ActivityManager.RunningTaskInfo?) {
