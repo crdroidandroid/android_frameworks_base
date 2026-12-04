@@ -84,9 +84,15 @@
     <string name="ax_dynamic_bar_hotspot_devices"><xliff:g id="count" example="3">%d</xliff:g> デバイス</string>
     <string name="ax_dynamic_bar_wireless_charging">ワイヤレス充電中</string>
     <string name="ax_dynamic_bar_until_full">満充電まで</string>
+    <string name="ax_dynamic_bar_charger_current">現在</string>
+    <string name="ax_dynamic_bar_charger_power">電源</string>
+    <string name="ax_dynamic_bar_charger_voltage">電圧</string>
+    <string name="ax_dynamic_bar_charger_temperature">温度</string>
     <string name="ax_dynamic_bar_battery_saver">バッテリーセーバー</string>
     <string name="ax_dynamic_bar_call">電話</string>
     <string name="ax_dynamic_bar_incoming_call">着信</string>
+    <string name="ax_dynamic_bar_call_speaker">スピーカー</string>
+    <string name="ax_dynamic_bar_call_mute">ミュート</string>
     <string name="ax_dynamic_bar_connected">接続済</string>
     <string name="ax_dynamic_bar_disconnect">切断</string>
     <string name="ax_dynamic_bar_no_devices">デバイスがありません</string>
