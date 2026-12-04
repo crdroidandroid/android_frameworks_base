@@ -57,6 +57,7 @@ import static com.android.server.wm.ActivityRecord.State.RESTARTING_PROCESS;
 import static com.android.server.wm.ActivityRecord.State.RESUMED;
 import static com.android.server.wm.ActivityRecord.State.STOPPING;
 import static com.android.server.wm.ActivityTaskManagerDebugConfig.DEBUG_ALL;
+import static com.android.server.display.LMOFreeformDisplayAdapter.UNIQUE_ID_PREFIX;
 import static com.android.server.wm.ActivityTaskManagerDebugConfig.DEBUG_SWITCH;
 import static com.android.server.wm.ActivityTaskManagerDebugConfig.TAG_ATM;
 import static com.android.server.wm.ActivityTaskManagerDebugConfig.TAG_WITH_CLASS_NAME;
@@ -1986,6 +1987,13 @@ class ActivityClientController extends IActivityClientController.Stub {
                     return;
                 }
 
+                if (isOnLMOFreeformDisplay(r) && shouldCloseLMOFreeform(r, root)) {
+                    // LMOFreeform closes the window and sends the task home.
+                    mService.getTaskChangeNotificationController()
+                            .notifyBackPressedOnTaskRoot(task.getTaskInfo());
+                    return;
+                }
+
                 if (shouldMoveTaskToBack(r, root)) {
                     moveActivityTaskToBackInner(task);
                     return;
@@ -2006,6 +2014,21 @@ class ActivityClientController extends IActivityClientController.Stub {
         }
         final var vdm = r.mAtmService.mTaskSupervisor.getVirtualDeviceManagerInternal();
         return vdm != null && vdm.isComputerControlDisplay(r.getDisplayId());
+    }
+
+    private static boolean isOnLMOFreeformDisplay(ActivityRecord r) {
+        final DisplayContent dc = r.getDisplayContent();
+        final String uniqueId = dc != null ? dc.getDisplayInfo().uniqueId : null;
+        return uniqueId != null && uniqueId.startsWith(UNIQUE_ID_PREFIX);
+    }
+
+    private static boolean shouldCloseLMOFreeform(ActivityRecord r, ActivityRecord rootActivity) {
+        if (r != rootActivity && !isRelativeTaskRootActivity(r, rootActivity)) {
+            return false;
+        }
+        return rootActivity.mActivityComponent.equals(r.getTask().realActivity)
+                && isTopActivityInTaskFragment(r)
+                && ActivityRecord.isMainIntent(rootActivity.intent);
     }
 
     static boolean shouldMoveTaskToBack(ActivityRecord r, ActivityRecord rootActivity) {
