@@ -231,6 +231,11 @@ public class VoiceInteractionManagerService extends SystemService {
 
     public VoiceInteractionManagerService(Context context) {
         super(context);
+        // systemRunning() creates VoiceInteractionManagerServiceImpl if the assistant's service is
+        // direct-boot aware. Its constructor makes a Handler for the current thread's Looper,
+        // which requires using setBootPhaseSerial() since parallel boot phase executors don't have
+        // Loopers.
+        setBootPhaseSerial(PHASE_THIRD_PARTY_APPS_CAN_START);
         mContext = context;
         mResolver = context.getContentResolver();
         mPlatformCompat =
