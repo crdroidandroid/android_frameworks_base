@@ -20,6 +20,7 @@ import static android.view.KeyEvent.ACTION_DOWN;
 import static android.view.KeyEvent.ACTION_UP;
 import static android.view.KeyEvent.KEYCODE_BACK;
 import static android.view.KeyEvent.KEYCODE_POWER;
+import static android.view.KeyEvent.KEYCODE_SHIFT_LEFT;
 import static android.view.KeyEvent.KEYCODE_VOLUME_DOWN;
 import static android.view.KeyEvent.KEYCODE_VOLUME_UP;
 
@@ -169,6 +170,44 @@ public class KeyCombinationManagerTests {
 
         pressKeys(eventTime, KEYCODE_POWER, eventTime, KEYCODE_VOLUME_UP, SCHEDULE_TIME + 50);
         assertTrue(mAction3Triggered.await(SCHEDULE_TIME, TimeUnit.MILLISECONDS));
+    }
+
+    @Test
+    public void testScreenshotChordWithUnrelatedKeyHeld() throws InterruptedException {
+        final long eventTime = SystemClock.uptimeMillis();
+        // An unrelated key may remain down (for example, an injected keyboard event).
+        final KeyEvent unrelatedDown = new KeyEvent(eventTime - 200, eventTime - 200,
+                ACTION_DOWN, KEYCODE_SHIFT_LEFT, 0);
+        assertFalse(mKeyCombinationManager.interceptKey(unrelatedDown, true));
+        assertFalse(mKeyCombinationManager.isKeyConsumed(unrelatedDown));
+        assertTrue(mKeyCombinationManager.getKeyInterceptTimeout(KEYCODE_SHIFT_LEFT) == 0);
+
+        pressKeys(eventTime, KEYCODE_VOLUME_DOWN, eventTime, KEYCODE_POWER);
+        assertTrue(mAction1Triggered.await(SCHEDULE_TIME, TimeUnit.MILLISECONDS));
+    }
+
+    @Test
+    public void testPowerMenuChordWithUnrelatedKeyHeld() throws InterruptedException {
+        final long eventTime = SystemClock.uptimeMillis();
+        final KeyEvent unrelatedDown = new KeyEvent(eventTime - 200, eventTime - 200,
+                ACTION_DOWN, KEYCODE_SHIFT_LEFT, 0);
+        assertFalse(mKeyCombinationManager.interceptKey(unrelatedDown, true));
+
+        pressKeys(eventTime, KEYCODE_POWER, eventTime, KEYCODE_VOLUME_UP, SCHEDULE_TIME + 50);
+        assertTrue(mAction3Triggered.await(SCHEDULE_TIME, TimeUnit.MILLISECONDS));
+    }
+
+    @Test
+    public void testScreenshotChordWithUnrelatedKeyBetweenChordKeys()
+            throws InterruptedException {
+        final long eventTime = SystemClock.uptimeMillis();
+        assertFalse(mKeyCombinationManager.interceptKey(new KeyEvent(eventTime, eventTime,
+                ACTION_DOWN, KEYCODE_VOLUME_DOWN, 0), true));
+        assertFalse(mKeyCombinationManager.interceptKey(new KeyEvent(eventTime, eventTime,
+                ACTION_DOWN, KEYCODE_SHIFT_LEFT, 0), true));
+        assertTrue(mKeyCombinationManager.interceptKey(new KeyEvent(eventTime, eventTime,
+                ACTION_DOWN, KEYCODE_POWER, 0), true));
+        assertTrue(mAction1Triggered.await(SCHEDULE_TIME, TimeUnit.MILLISECONDS));
     }
 
     /**

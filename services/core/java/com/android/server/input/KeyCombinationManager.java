@@ -78,8 +78,12 @@ final class KeyCombinationManager {
             return true;
         }
 
+        boolean containsKey(int keyCode) {
+            return keyCode == mKeyCode1 || keyCode == mKeyCode2;
+        }
+
         boolean shouldInterceptKey(int keyCode) {
-            return (keyCode == mKeyCode1 || keyCode == mKeyCode2) && preCondition();
+            return containsKey(keyCode) && preCondition();
         }
 
         boolean shouldInterceptKeys(SparseLongArray downTimes) {
@@ -161,6 +165,11 @@ final class KeyCombinationManager {
         final long eventTime = event.getEventTime();
 
         if (isDefaultDisplayInteractive && down) {
+            // A key that cannot participate in any combination must not prevent a later
+            // combination from starting, even if its key-up event never arrives.
+            if (!isCombinationKey(keyCode)) {
+                return false;
+            }
             if (mDownTimes.size() > 0) {
                 if (count > 0
                         && eventTime > mDownTimes.valueAt(0) + COMBINE_KEY_DELAY_MILLIS) {
@@ -218,6 +227,15 @@ final class KeyCombinationManager {
                     mHandler.post(rule::cancel);
                     mActiveRules.remove(index);
                 }
+            }
+        }
+        return false;
+    }
+
+    private boolean isCombinationKey(int keyCode) {
+        for (final TwoKeysCombinationRule rule : mRules) {
+            if (rule.containsKey(keyCode)) {
+                return true;
             }
         }
         return false;
