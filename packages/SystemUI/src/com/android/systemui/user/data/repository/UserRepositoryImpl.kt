@@ -114,7 +114,7 @@ constructor(
     private val _userInfos = MutableStateFlow<List<UserInfo>?>(null)
     override val userInfos: Flow<List<UserInfo>> = _userInfos.filterNotNull()
 
-    override var mainUserId: Int = UserHandle.USER_NULL
+    override var mainUserId: Int = manager.mainUser?.identifier ?: UserHandle.USER_NULL
         private set
 
     override var lastSelectedNonGuestUserId: Int = UserHandle.USER_NULL
