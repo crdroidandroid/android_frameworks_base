@@ -151,7 +151,7 @@
     <string name="keyguard_plugged_in_turbo_charging"><xliff:g id="percentage">%s</xliff:g> • شحن سريع</string>
     <!-- Smartspace -->
     <string name="accessibility_next_alarm">المنبّه التالي في %s</string>
-    <string name="accessibility_smartspace_page">الصفحة d$١% من d$٢%</string>
+    <string name="accessibility_smartspace_page">الصفحة %1$d من %2$d</string>
     <string name="active_mode_content_description">%1$s مفعل</string>
     <string name="music_controls_no_title">بدون عنوان</string>
     <string name="smartspace_content_desc">النظرة السريعة</string>
