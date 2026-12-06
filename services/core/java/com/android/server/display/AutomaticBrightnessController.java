@@ -562,6 +562,9 @@ public class AutomaticBrightnessController {
         if (mAutoBrightnessOneShot && !autoBrightnessOneShot && mLightSensorEnabled) {
             mSensorManager.registerListener(mLightSensorListener, mLightSensor,
                     mCurrentLightSensorRate * 1000, mHandler);
+        } else if (!mAutoBrightnessOneShot && autoBrightnessOneShot && mLightSensorEnabled) {
+            mOneShotBrightnessScheduled = true;
+            mHandler.postDelayed(mStopOneShotLightSensor, ONE_SHOT_BRIGHTNESS_DELAY_MILLIS);
         }
         mAutoBrightnessOneShot = autoBrightnessOneShot;
     }
