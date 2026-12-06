@@ -17,6 +17,7 @@
 package android.app;
 
 import android.compat.Compatibility;
+import android.os.Looper;
 import android.os.Process;
 
 import com.android.internal.compat.CompatibilityRules;
@@ -50,6 +51,7 @@ public final class AppCompatCallbacks implements Compatibility.BehaviorChangeDel
         Compatibility.setBehaviorChangeDelegate(
                 new AppCompatCallbacks(disabledChangesSorted, null, loggableChangesSorted,
                         false, -1));
+        Looper.resetCompatChangeCache();
     }
 
     /**
@@ -70,6 +72,7 @@ public final class AppCompatCallbacks implements Compatibility.BehaviorChangeDel
                         loggableChangesSorted,
                         logChangeChecksToStatsD,
                         -1));
+        Looper.resetCompatChangeCache();
     }
 
     /**
@@ -89,6 +92,7 @@ public final class AppCompatCallbacks implements Compatibility.BehaviorChangeDel
         Compatibility.setBehaviorChangeDelegate(
                 new AppCompatCallbacks(disabledChangesSorted, enabledChangesSorted,
                         loggableChangesSorted, logChangeChecksToStatsD, targetSdkVersion));
+        Looper.resetCompatChangeCache();
     }
 
     private AppCompatCallbacks(long[] disabledChangesSorted, long[] enabledChangesSorted,
