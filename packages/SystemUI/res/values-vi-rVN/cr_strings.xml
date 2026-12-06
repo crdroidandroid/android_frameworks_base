@@ -84,9 +84,15 @@
     <string name="ax_dynamic_bar_hotspot_devices"><xliff:g id="count" example="3">%d</xliff:g> thiết bị</string>
     <string name="ax_dynamic_bar_wireless_charging">Đang sạc không dây</string>
     <string name="ax_dynamic_bar_until_full">cho đến khi đầy</string>
+    <string name="ax_dynamic_bar_charger_current">Current</string>
+    <string name="ax_dynamic_bar_charger_power">Power</string>
+    <string name="ax_dynamic_bar_charger_voltage">Voltage</string>
+    <string name="ax_dynamic_bar_charger_temperature">Temp</string>
     <string name="ax_dynamic_bar_battery_saver">Tiết kiệm pin</string>
     <string name="ax_dynamic_bar_call">Cuộc gọi</string>
     <string name="ax_dynamic_bar_incoming_call">Cuộc gọi đến</string>
+    <string name="ax_dynamic_bar_call_speaker">Speaker</string>
+    <string name="ax_dynamic_bar_call_mute">Mute</string>
     <string name="ax_dynamic_bar_connected">Đã kết nối</string>
     <string name="ax_dynamic_bar_disconnect">Ngắt kết nối</string>
     <string name="ax_dynamic_bar_no_devices">Không có thiết bị</string>

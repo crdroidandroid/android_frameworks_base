@@ -84,9 +84,15 @@
     <string name="ax_dynamic_bar_hotspot_devices"><xliff:g id="count" example="3">%d</xliff:g> دستگاه</string>
     <string name="ax_dynamic_bar_wireless_charging">شارژ بی‌سیم</string>
     <string name="ax_dynamic_bar_until_full">تا زمان شارژ کامل</string>
+    <string name="ax_dynamic_bar_charger_current">Current</string>
+    <string name="ax_dynamic_bar_charger_power">Power</string>
+    <string name="ax_dynamic_bar_charger_voltage">Voltage</string>
+    <string name="ax_dynamic_bar_charger_temperature">Temp</string>
     <string name="ax_dynamic_bar_battery_saver">صرفه‌جویی در باتری</string>
     <string name="ax_dynamic_bar_call">تماس</string>
     <string name="ax_dynamic_bar_incoming_call">تماس ورودی</string>
+    <string name="ax_dynamic_bar_call_speaker">Speaker</string>
+    <string name="ax_dynamic_bar_call_mute">Mute</string>
     <string name="ax_dynamic_bar_connected">متصل شد</string>
     <string name="ax_dynamic_bar_disconnect">قطع ارتباط</string>
     <string name="ax_dynamic_bar_no_devices">بدون دستگاه</string>
@@ -230,7 +236,7 @@
     <string name="quick_settings_smart_pixels_on">روشن</string>
     <string name="quick_settings_smart_pixels_off">خاموش</string>
     <string name="smart_pixels_percent_label">درصد پیکسل</string>
-    <string name="smart_pixels_percent_format"><xliff:g id="percent" example="25">%d</xliff:g>٪</string>
+    <string name="smart_pixels_percent_format"><xliff:g id="percent" example="25">%d</xliff:g>٪٪</string>
     <!-- Weather Tile -->
     <string name="omnijaws_service_error">خطا در بارگیری اطلاعات آب و هوا</string>
     <string name="omnijaws_service_unknown">بدون اطلاعات آب و هوا</string>

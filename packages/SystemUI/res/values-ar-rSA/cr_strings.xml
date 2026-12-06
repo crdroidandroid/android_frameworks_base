@@ -84,9 +84,15 @@
     <string name="ax_dynamic_bar_hotspot_devices">أجهزة <xliff:g id="count" example="3">%d</xliff:g></string>
     <string name="ax_dynamic_bar_wireless_charging">الشحن اللاسلكي</string>
     <string name="ax_dynamic_bar_until_full">حتى الإكتمال</string>
+    <string name="ax_dynamic_bar_charger_current">Current</string>
+    <string name="ax_dynamic_bar_charger_power">Power</string>
+    <string name="ax_dynamic_bar_charger_voltage">Voltage</string>
+    <string name="ax_dynamic_bar_charger_temperature">Temp</string>
     <string name="ax_dynamic_bar_battery_saver">موفر البطارية</string>
     <string name="ax_dynamic_bar_call">الاتصال</string>
     <string name="ax_dynamic_bar_incoming_call">مكالمة واردة</string>
+    <string name="ax_dynamic_bar_call_speaker">Speaker</string>
+    <string name="ax_dynamic_bar_call_mute">Mute</string>
     <string name="ax_dynamic_bar_connected">متصل</string>
     <string name="ax_dynamic_bar_disconnect">غير متصل</string>
     <string name="ax_dynamic_bar_no_devices">لا توجد أجهزة</string>
@@ -151,7 +157,7 @@
     <string name="keyguard_plugged_in_turbo_charging"><xliff:g id="percentage">%s</xliff:g> • شحن سريع</string>
     <!-- Smartspace -->
     <string name="accessibility_next_alarm">المنبّه التالي في %s</string>
-    <string name="accessibility_smartspace_page">الصفحة %1$d من %2$d</string>
+    <string name="accessibility_smartspace_page">الصفحة d$١% من d$٢%</string>
     <string name="active_mode_content_description">%1$s مفعل</string>
     <string name="music_controls_no_title">بدون عنوان</string>
     <string name="smartspace_content_desc">النظرة السريعة</string>

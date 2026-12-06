@@ -84,9 +84,15 @@
     <string name="ax_dynamic_bar_hotspot_devices"><xliff:g id="count" example="3">%d</xliff:g> dispozitive</string>
     <string name="ax_dynamic_bar_wireless_charging">Încărcare fără fir</string>
     <string name="ax_dynamic_bar_until_full">până când este plin</string>
+    <string name="ax_dynamic_bar_charger_current">Current</string>
+    <string name="ax_dynamic_bar_charger_power">Power</string>
+    <string name="ax_dynamic_bar_charger_voltage">Voltage</string>
+    <string name="ax_dynamic_bar_charger_temperature">Temp</string>
     <string name="ax_dynamic_bar_battery_saver">Economisire baterie</string>
     <string name="ax_dynamic_bar_call">Apelați</string>
     <string name="ax_dynamic_bar_incoming_call">Apel primit</string>
+    <string name="ax_dynamic_bar_call_speaker">Speaker</string>
+    <string name="ax_dynamic_bar_call_mute">Mute</string>
     <string name="ax_dynamic_bar_connected">Conectat</string>
     <string name="ax_dynamic_bar_disconnect">Deconectare</string>
     <string name="ax_dynamic_bar_no_devices">Niciun dispozitiv</string>
