@@ -1803,7 +1803,11 @@ public class ComputerEngine implements Computer {
                             }
                         }
                     }
-                    if (isGms) {
+                    final Signature gmsSignature = isGms
+                            ? GmsSignatureOverrides.getSignature(p.getPackageName()) : null;
+                    if (gmsSignature != null) {
+                        GmsSignatureOverrides.apply(packageInfo, gmsSignature, flags);
+                    } else if (isGms) {
                         PlayIntegritySpoofService pifService = PlayIntegritySpoofService.getInstance();
                         if (pifService.isSpoofSignatureEnabled()
                                 && isPlatformSignedPackage(p)) {
@@ -4627,6 +4631,21 @@ public class ComputerEngine implements Computer {
         return result;
     }
 
+    @Nullable
+    private Signature getGmsSignatureOverride(@Nullable PackageStateInternal ps, int callingUid) {
+        if (ps == null || !ps.isSystem()) {
+            return null;
+        }
+        final Signature signature = GmsSignatureOverrides.getSignature(ps.getPackageName());
+        if (signature == null) {
+            return null;
+        }
+        final String[] callingPackages = getPackagesForUid(callingUid);
+        return callingPackages != null
+                && ArrayUtils.contains(callingPackages, "com.google.android.gms")
+                ? signature : null;
+    }
+
     @Override
     public boolean hasSigningCertificate(@NonNull String packageName, @NonNull byte[] certificate,
         @PackageManager.CertificateInputType int type) {
@@ -4640,6 +4659,10 @@ public class ComputerEngine implements Computer {
         if (ps == null
                 || shouldFilterApplicationIncludingUninstalled(ps, callingUid, callingUserId)) {
             return false;
+        }
+        final Signature gmsSignature = getGmsSignatureOverride(ps, callingUid);
+        if (gmsSignature != null) {
+            return GmsSignatureOverrides.hasCertificate(gmsSignature, certificate, type);
         }
         switch (type) {
             case CERT_INPUT_RAW_X509:
@@ -4660,6 +4683,14 @@ public class ComputerEngine implements Computer {
                 getSigningDetailsAndFilterAccess(uid, callingUid, callingUserId);
         if (signingDetails == null) {
             return false;
+        }
+        final String[] packages = getPackagesForUid(uid);
+        if (packages != null && packages.length == 1) {
+            final Signature gmsSignature = getGmsSignatureOverride(
+                    getPackageStateInternal(packages[0]), callingUid);
+            if (gmsSignature != null) {
+                return GmsSignatureOverrides.hasCertificate(gmsSignature, certificate, type);
+            }
         }
         switch (type) {
             case CERT_INPUT_RAW_X509:
