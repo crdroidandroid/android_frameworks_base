@@ -134,6 +134,22 @@ class ShadeInteractorLegacyImplTest : SysuiTestCase() {
         }
 
     @Test
+    fun shadeExpansionWhenNotInSplitShadeAndCollapsingFromQs() =
+        kosmos.runTest {
+            val actual by collectLastValue(underTest.shadeExpansion)
+
+            // WHEN the whole shade collapses while QS is still partly expanded
+            fakeKeyguardRepository.setStatusBarState(StatusBarState.SHADE)
+            enableSingleShade()
+            shadeRepository.setQsExpansion(.1f)
+            shadeRepository.setLegacyShadeExpansion(.2f)
+            runCurrent()
+
+            // THEN shade expansion is capped by the panel expansion
+            assertThat(actual).isEqualTo(.2f)
+        }
+
+    @Test
     fun shadeExpansionWhenNotInSplitShadeAndQsCollapsed() =
         kosmos.runTest {
             val actual by collectLastValue(underTest.shadeExpansion)
