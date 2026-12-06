@@ -217,9 +217,28 @@ public final class Looper {
 
     // On Ravenwood, compat-IDs may not be initialized when it's called,
     // so we have a separate check in Looper_ravenwood.
+    // Cached so loopOnce() doesn't query CompatChanges for every message.
+    // -1: unknown, 0: disabled, 1: enabled.
+    private static volatile int sClearsThreadInterrupted = -1;
+
+    /**
+     * Drops the cached compat change state, called when the process compat delegate changes.
+     *
+     * @hide
+     */
+    public static void resetCompatChangeCache() {
+        sClearsThreadInterrupted = -1;
+    }
+
     @RavenwoodRedirect(bug = 470164731)
     private static boolean isLooperClearsThreadInterruptedEnabled() {
-        return CompatChanges.isChangeEnabled(LOOPER_CLEARS_THREAD_INTERRUPTED);
+        final int cached = sClearsThreadInterrupted;
+        if (cached >= 0) {
+            return cached != 0;
+        }
+        final boolean enabled = CompatChanges.isChangeEnabled(LOOPER_CLEARS_THREAD_INTERRUPTED);
+        sClearsThreadInterrupted = enabled ? 1 : 0;
+        return enabled;
     }
 
     /**
