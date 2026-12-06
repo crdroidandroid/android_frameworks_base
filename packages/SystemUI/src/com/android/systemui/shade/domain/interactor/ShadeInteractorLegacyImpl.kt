@@ -77,10 +77,14 @@ constructor(
                 qsExpansion,
                 useSplitShade ->
                 when (statusBarState) {
-                    // legacyShadeExpansion is 1 instead of 0 when QS is expanded
+                    // legacyShadeExpansion is 1 instead of 0 when QS is expanded. Cap it so
+                    // collapsing straight from QS doesn't spike back towards 1.
                     StatusBarState.SHADE ->
-                        if (!useSplitShade && qsExpansion > 0f) 1f - qsExpansion
-                        else legacyShadeExpansion
+                        if (!useSplitShade && qsExpansion > 0f) {
+                            minOf(legacyShadeExpansion, 1f - qsExpansion)
+                        } else {
+                            legacyShadeExpansion
+                        }
                     KEYGUARD -> lockscreenShadeExpansion
                     // dragDownAmount, which drives lockscreenShadeExpansion resets to 0f when
                     // the pointer is lifted and the lockscreen shade is fully expanded
