@@ -108,12 +108,28 @@ public class KeyBoxManager {
      *
      * @return false if the document was rejected as incomplete, true otherwise
      */
+    // Upper bound for a keybox document; real ones are a few KiB.
+    private static final int MAX_KEYBOX_XML_CHARS = 1024 * 1024;
+
+    // Reject before parsing: oversized, or declaring a DTD or entities (the
+    // classic way to make a small document blow up during expansion). Keyboxes
+    // use neither.
+    private static boolean unsafeXml(String xml) {
+        if (xml.length() > MAX_KEYBOX_XML_CHARS) return true;
+        String upper = xml.toUpperCase(Locale.ROOT);
+        return upper.contains("<!DOCTYPE") || upper.contains("<!ENTITY");
+    }
+
     public boolean parseKeybox(String xmlContent) {
         // Parse into a private map and publish it at the end, so a concurrent
         // attestation never sees a half-filled or empty keybox mid-refresh.
         // Do not let an accidental null/empty fetch erase a valid configuration.
         if (xmlContent == null || xmlContent.trim().isEmpty()) {
             Log.w(TAG, "Rejecting empty keybox document");
+            return false;
+        }
+        if (unsafeXml(xmlContent)) {
+            Log.w(TAG, "Rejecting oversized or unsafe keybox document, keeping the loaded keyboxes");
             return false;
         }
         Map<String, KeyBox> next = new java.util.HashMap<>();
@@ -130,6 +146,7 @@ public class KeyBoxManager {
      */
     public static String validate(String xmlContent) {
         if (xmlContent == null || xmlContent.trim().isEmpty()) return "Keybox is empty";
+        if (unsafeXml(xmlContent)) return "Keybox is oversized or contains prohibited XML declarations";
         Map<String, KeyBox> checked = new java.util.HashMap<>();
         return new KeyBoxManager().parseInto(checked, xmlContent)
                 ? null : "Keybox is incomplete or contains invalid key material";
