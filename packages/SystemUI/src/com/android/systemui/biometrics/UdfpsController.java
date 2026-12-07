@@ -1084,6 +1084,12 @@ public class UdfpsController implements DozeReceiver, Dumpable {
         }
 
         if (!mKeyguardUpdateMonitor.isFingerprintDetectionRunning()) {
+            // A late AOD long-press must not bring the bouncer back after unlock.
+            if (!mKeyguardStateController.isShowing()
+                    || mKeyguardStateController.isKeyguardGoingAway()) {
+                Log.d(TAG, "aod lock icon long-press ignored, keyguard is going away.");
+                return;
+            }
             if (mFalsingManager.isFalseLongTap(FalsingManager.LOW_PENALTY)) {
                 Log.v(TAG, "aod lock icon long-press rejected by the falsing manager.");
                 return;
