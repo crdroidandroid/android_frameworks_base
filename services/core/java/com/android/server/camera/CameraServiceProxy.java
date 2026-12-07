@@ -817,6 +817,8 @@ public class CameraServiceProxy extends SystemService
             TaskInfo taskInfo = null;
             ParceledListSlice<ActivityManager.RecentTaskInfo> recentTasks = null;
 
+            // Camera service isn't allowed to query recent tasks of profiles
+            final long ident = Binder.clearCallingIdentity();
             try {
                 // Get 2 recent tasks in case we are running in split mode
                 recentTasks = ActivityTaskManager.getService().getRecentTasks(/*maxNum*/2,
@@ -824,6 +826,8 @@ public class CameraServiceProxy extends SystemService
             } catch (RemoteException e) {
                 Log.e(TAG, "Failed to query recent tasks!");
                 return CaptureRequest.SCALER_ROTATE_AND_CROP_NONE;
+            } finally {
+                Binder.restoreCallingIdentity(ident);
             }
 
             if ((recentTasks != null) && (!recentTasks.getList().isEmpty())) {
