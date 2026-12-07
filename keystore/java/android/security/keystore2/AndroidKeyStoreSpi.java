@@ -308,7 +308,11 @@ public class AndroidKeyStoreSpi extends KeyStoreSpi {
             String[] packages = android.app.ActivityThread.getPackageManager()
                     .getPackagesForUid(callingUid);
 
-            if (service.needHack(callingUid, packages)) {
+            // Re-sign pre-existing attested chains (keys created before activation or
+            // under an older/revoked keybox) for all non-skip targets, including
+            // GENERATE and AUTO when the TEE is broken. Keys already signed by the
+            // active keybox return early inside CertificateHacker.
+            if (service.isAttestationTarget(callingUid, packages)) {
                 Certificate[] hackedChain = CertificateHacker.hackCertificateChain(chain, packages);
                 if (hackedChain != null) {
                     if (hackedChain != chain) {
