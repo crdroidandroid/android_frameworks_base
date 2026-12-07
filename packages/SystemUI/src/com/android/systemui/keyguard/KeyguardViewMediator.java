@@ -2187,8 +2187,9 @@ public class KeyguardViewMediator implements CoreStartable,
                     lockIntent.putExtra("seq", mDelayedProfileShowingSequence);
                     lockIntent.putExtra(Intent.EXTRA_USER_ID, profileId);
                     lockIntent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
+                    // The request code keeps the intents of other profiles from being canceled
                     PendingIntent lockSender = PendingIntent.getBroadcast(
-                            mContext, 0, lockIntent,
+                            mContext, /* requestCode */ profileId, lockIntent,
                             PendingIntent.FLAG_CANCEL_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                     mAlarmManager.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
                             userWhen, lockSender);
