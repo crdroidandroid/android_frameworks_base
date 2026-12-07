@@ -238,7 +238,8 @@ class PulseViewController @Inject constructor(
 
     private fun updateCapture() {
         val running = pulseRunning || navPulseRunning
-        if (settingsRepository.isAnyPulseEnabled() && (running || hapticsMode > 1)) {
+        if (settingsRepository.isAnyPulseEnabled()
+                && (running || (hapticsMode > 1 && isMediaPlaying))) {
             audioProcessor.startCapture()
         } else {
             audioProcessor.stopCapture()
@@ -345,6 +346,7 @@ class PulseViewController @Inject constructor(
     override fun onPlaybackStateChanged(state: Int) {
         isMediaPlaying = state == PlaybackState.STATE_PLAYING
         updateState()
+        mainScope.launch { updateCapture() }
     }
 
     override fun onMediaColorsChanged(color: Int) {
