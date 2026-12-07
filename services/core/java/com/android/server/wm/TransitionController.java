@@ -1218,6 +1218,7 @@ class TransitionController {
         }
         updateRunningRemoteAnimation(record, false /* isPlaying */);
         record.finishTransition(chain);
+        mAtm.mRootWindowContainer.forAllDisplays(DisplayContent::flushDeferredDisplayProperties);
         mRunningLock.doNotifyLocked();
         // Run state-validation checks when no transitions are active anymore (Note: sometimes
         // finish can start a transition, so check afterwards -- eg. pip).
