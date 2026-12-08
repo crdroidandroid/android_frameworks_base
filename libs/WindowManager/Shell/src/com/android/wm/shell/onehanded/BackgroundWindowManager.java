@@ -215,14 +215,14 @@ public final class BackgroundWindowManager extends WindowlessWindowManager {
 
     int getThemeColorForBackground() {
         final int origThemeColor = getThemeColor();
-        return android.graphics.Color.argb(Color.alpha(origThemeColor),
-                Color.red(origThemeColor) - THEME_COLOR_OFFSET,
-                Color.green(origThemeColor) - THEME_COLOR_OFFSET,
-                Color.blue(origThemeColor) - THEME_COLOR_OFFSET);
+        return Color.argb(Color.alpha(origThemeColor),
+                adjustColor(Color.red(origThemeColor)),
+                adjustColor(Color.green(origThemeColor)),
+                adjustColor(Color.blue(origThemeColor)));
     }
 
-    private float adjustColor(int origColor) {
-        return Math.max(origColor - THEME_COLOR_OFFSET, 0) / 255.0f;
+    private static int adjustColor(int origColor) {
+        return Math.max(origColor - THEME_COLOR_OFFSET, 0);
     }
 
     void dump(@NonNull PrintWriter pw) {
