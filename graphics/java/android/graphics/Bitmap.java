@@ -1144,6 +1144,10 @@ public final class Bitmap implements Parcelable {
             }
 
             ColorSpace cs = source.getColorSpace();
+            if (cs == null && newConfig != Config.ALPHA_8) {
+                // Skia supports transfer functions that ColorSpace.Rgb doesn't.
+                cs = ColorSpace.get(ColorSpace.Named.SRGB);
+            }
 
             if (m == null || m.isIdentity()) {
                 bitmap = createBitmap(null, neww, newh, newConfig, source.hasAlpha(), cs);
