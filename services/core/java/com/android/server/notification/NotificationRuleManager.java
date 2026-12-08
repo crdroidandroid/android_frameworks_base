@@ -497,10 +497,14 @@ public class NotificationRuleManager {
     }
 
     private @NonNull NotificationRule getOrCreateStaticBundleRule(@UserIdInt int userId) {
-        if (!doesStaticBundleRuleExist(userId)) {
-            addNotificationRule(userId, getDefaultStaticBundleRule(userId));
+        // rules are stored only for profile parents
+        int parentOrSelf = mUmInternal.getProfileParentId(userId);
+        synchronized (mLock) {
+            if (!doesStaticBundleRuleExist(parentOrSelf)) {
+                addNotificationRule(parentOrSelf, getDefaultStaticBundleRule(parentOrSelf));
+            }
+            return getStaticBundleRule(parentOrSelf);
         }
-        return getStaticBundleRule(userId);
     }
 
     @NonNull NotificationRule getStaticBundleRule(@UserIdInt int userId) {
