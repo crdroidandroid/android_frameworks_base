@@ -953,10 +953,10 @@ public class UsageStatsService extends SystemService implements
                 }
                 // only add to the pending events if the read was successful
                 pendingEvents.addAll(tmpEvents);
-            } catch (Exception e) {
+            } catch (Exception|OutOfMemoryError e) {
                 // Most likely trying to read a corrupted file - log the failure and continue
                 // reading the other pending event files.
-                Slog.e(TAG, "Could not read " + pendingEventsFiles[i] + " for user " + userId);
+                Slog.e(TAG, "Could not read " + pendingEventsFiles[i] + " for user " + userId, e);
             }
         }
     }
