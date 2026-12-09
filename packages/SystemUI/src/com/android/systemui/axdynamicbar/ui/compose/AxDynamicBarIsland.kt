@@ -310,7 +310,7 @@ private fun IslandTrailing(event: IslandEvent, isAlert: Boolean, accent: Color) 
             event is IslandEvent.Notification ->
                 IslandLabel(event.title?.takeIf { it.isNotBlank() } ?: event.appName, label)
             event is IslandEvent.Media ->
-                if (event.isPlaying) AudioReactiveBars(color = IslandContent, artwork = event.albumArt)
+                if (event.isPlaying) PlaybackBars(color = IslandContent, artwork = event.albumArt)
             event is IslandEvent.Sports && event.team2Name.isNotEmpty() -> {
                 if (event.score2.isNotEmpty()) {
                     Text(event.score2, style = PillPrimary, color = IslandContent, maxLines = 1)
