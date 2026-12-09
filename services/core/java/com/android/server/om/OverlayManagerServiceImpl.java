@@ -54,6 +54,7 @@ import com.android.internal.util.CollectionUtils;
 import com.android.server.pm.pkg.AndroidPackage;
 import com.android.server.pm.pkg.PackageState;
 
+import java.io.File;
 import java.io.PrintWriter;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -223,9 +224,13 @@ final class OverlayManagerServiceImpl {
             }
         }
 
-        // Update the state of all fabricated overlays, and initialize fabricated overlays in the
-        // new user.
-        for (final FabricatedOverlayInfo info : getFabricatedOverlayInfos()) {
+        // Drop fabricated overlays whose files are gone, then update the state of the rest and
+        // initialize fabricated overlays in the new user.
+        final List<FabricatedOverlayInfo> fabricatedInfos =
+                mIdmapManager.getFabricatedOverlayInfos();
+        CollectionUtils.addAll(updatedTargets,
+                removeMissingFabricatedOverlays(fabricatedInfos, newUserId));
+        for (final FabricatedOverlayInfo info : getFabricatedOverlayInfos(fabricatedInfos)) {
             try {
                 CollectionUtils.addAll(updatedTargets, registerFabricatedOverlay(
                         info, newUserId));
@@ -704,16 +709,50 @@ final class OverlayManagerServiceImpl {
 
     /**
      * Retrieves information about the fabricated overlays still in use.
-     * @return
      */
     @NonNull
-    private List<FabricatedOverlayInfo> getFabricatedOverlayInfos() {
+    private List<FabricatedOverlayInfo> getFabricatedOverlayInfos(
+            @NonNull final List<FabricatedOverlayInfo> available) {
         final Set<String> fabricatedPaths = mSettings.getAllBaseCodePaths();
         // Filter out stale fabricated overlays.
-        final ArrayList<FabricatedOverlayInfo> infos = new ArrayList<>(
-                mIdmapManager.getFabricatedOverlayInfos());
+        final ArrayList<FabricatedOverlayInfo> infos = new ArrayList<>(available);
         infos.removeIf(info -> !fabricatedPaths.contains(info.path));
         return infos;
+    }
+
+    @NonNull
+    private Set<UserPackage> removeMissingFabricatedOverlays(
+            @NonNull final List<FabricatedOverlayInfo> available, final int userId) {
+        final ArraySet<String> availablePaths = new ArraySet<>();
+        for (final FabricatedOverlayInfo info : available) {
+            availablePaths.add(info.path);
+        }
+        final List<OverlayInfo> missing = new ArrayList<>();
+        mSettings.forEachMatching(userId, null /* overlayName */, null /* targetPackageName */,
+                oi -> {
+                    // idmap2d returns nothing when it is unavailable, so also check the file.
+                    if (oi.isFabricated() && !availablePaths.contains(oi.baseCodePath)
+                            && !new File(oi.baseCodePath).isFile()) {
+                        missing.add(oi);
+                    }
+                });
+        if (missing.isEmpty()) {
+            return Collections.emptySet();
+        }
+
+        final Set<UserPackage> updatedTargets = new ArraySet<>();
+        for (final OverlayInfo oi : missing) {
+            Slog.w(TAG, "Removing fabricated overlay " + oi.getOverlayIdentifier()
+                    + " for user " + userId + ", missing " + oi.baseCodePath);
+            if (!mSettings.remove(oi.getOverlayIdentifier(), userId)) {
+                continue;
+            }
+            updatedTargets.add(UserPackage.of(userId, oi.targetPackageName));
+            if (!mSettings.getAllBaseCodePaths().contains(oi.baseCodePath)) {
+                mIdmapManager.removeIdmap(oi, userId);
+            }
+        }
+        return updatedTargets;
     }
 
     private boolean isPackageConfiguredMutable(@NonNull final AndroidPackage overlay) {
