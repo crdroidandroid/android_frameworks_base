@@ -94,7 +94,16 @@ constructor(
                                     } else {
                                         null
                                     }
-                                is ActiveNotificationGroupModel -> Either.second(it.summary)
+                                // Apps like Telegram post the summary on a silent channel and
+                                // the messages on an alerting one: judge the group by its children.
+                                is ActiveNotificationGroupModel ->
+                                    Either.second(
+                                        if (it.summary.isSilent && it.children.any { c -> !c.isSilent }) {
+                                            it.summary.copy(isSilent = false)
+                                        } else {
+                                            it.summary
+                                        }
+                                    )
                                 is ActiveNotificationModel -> Either.second(it)
                             }
                         }
