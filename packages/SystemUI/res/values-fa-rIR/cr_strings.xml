@@ -84,15 +84,15 @@
     <string name="ax_dynamic_bar_hotspot_devices"><xliff:g id="count" example="3">%d</xliff:g> دستگاه</string>
     <string name="ax_dynamic_bar_wireless_charging">شارژ بی‌سیم</string>
     <string name="ax_dynamic_bar_until_full">تا زمان شارژ کامل</string>
-    <string name="ax_dynamic_bar_charger_current">Current</string>
-    <string name="ax_dynamic_bar_charger_power">Power</string>
-    <string name="ax_dynamic_bar_charger_voltage">Voltage</string>
-    <string name="ax_dynamic_bar_charger_temperature">Temp</string>
+    <string name="ax_dynamic_bar_charger_current">فعلی</string>
+    <string name="ax_dynamic_bar_charger_power">قدرت</string>
+    <string name="ax_dynamic_bar_charger_voltage">ولتاژ</string>
+    <string name="ax_dynamic_bar_charger_temperature">دما</string>
     <string name="ax_dynamic_bar_battery_saver">صرفه‌جویی در باتری</string>
     <string name="ax_dynamic_bar_call">تماس</string>
     <string name="ax_dynamic_bar_incoming_call">تماس ورودی</string>
-    <string name="ax_dynamic_bar_call_speaker">Speaker</string>
-    <string name="ax_dynamic_bar_call_mute">Mute</string>
+    <string name="ax_dynamic_bar_call_speaker">بلندگو</string>
+    <string name="ax_dynamic_bar_call_mute">بی‌صدا</string>
     <string name="ax_dynamic_bar_connected">متصل شد</string>
     <string name="ax_dynamic_bar_disconnect">قطع ارتباط</string>
     <string name="ax_dynamic_bar_no_devices">بدون دستگاه</string>
