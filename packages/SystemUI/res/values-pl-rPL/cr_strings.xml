@@ -196,6 +196,7 @@
     <string name="usage_data_weekly">użyto w tym tygodniu</string>
     <string name="usage_data_default_suffix">Dane</string>
     <string name="usage_wifi_default_suffix">Wi-Fi</string>
+    <string name="usage_data_open_settings_a11y_action">Otwórz ustawienia użycia danych</string>
     <!-- Kill button in notification guts -->
     <string name="force_stop_dlg_title">Wymusić zatrzymanie?</string>
     <string name="force_stop_dlg_text">Wymuszenie zatrzymania aplikacji może spowodować jej nieprawidłowe działanie.</string>
