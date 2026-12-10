@@ -196,6 +196,7 @@
     <string name="usage_data_weekly">مستخدم هذا الأسبوع</string>
     <string name="usage_data_default_suffix">البيانات</string>
     <string name="usage_wifi_default_suffix">واي-فاي</string>
+    <string name="usage_data_open_settings_a11y_action">Open data usage settings</string>
     <!-- Kill button in notification guts -->
     <string name="force_stop_dlg_title">فرض إيقاف؟</string>
     <string name="force_stop_dlg_text">في حالة فرض إيقاف التطبيق، ربما لا يعمل بشكل صحيح.</string>
