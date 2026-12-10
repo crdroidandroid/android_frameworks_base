@@ -196,6 +196,7 @@
     <string name="usage_data_weekly">використано цього тижня</string>
     <string name="usage_data_default_suffix">Дані</string>
     <string name="usage_wifi_default_suffix">Wi-Fi</string>
+    <string name="usage_data_open_settings_a11y_action">Open data usage settings</string>
     <!-- Kill button in notification guts -->
     <string name="force_stop_dlg_title">Примусово припинити?</string>
     <string name="force_stop_dlg_text">Примусове закриття додатку може призвести до збою в його роботі.</string>
