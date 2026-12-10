@@ -196,6 +196,7 @@
     <string name="usage_data_weekly">今週の使用量</string>
     <string name="usage_data_default_suffix">データ</string>
     <string name="usage_wifi_default_suffix">Wi-Fi</string>
+    <string name="usage_data_open_settings_a11y_action">Open data usage settings</string>
     <!-- Kill button in notification guts -->
     <string name="force_stop_dlg_title">強制停止しますか？</string>
     <string name="force_stop_dlg_text">アプリを強制停止すると、正常に機能しないことがあります。</string>
