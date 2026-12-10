@@ -196,6 +196,7 @@
     <string name="usage_data_weekly">използвани тази седмица</string>
     <string name="usage_data_default_suffix">Данни</string>
     <string name="usage_wifi_default_suffix">Бесжична Мрежа</string>
+    <string name="usage_data_open_settings_a11y_action">Open data usage settings</string>
     <!-- Kill button in notification guts -->
     <string name="force_stop_dlg_title">Принудително спиране?</string>
     <string name="force_stop_dlg_text">Ако изключите програмата принудително, това може да се отрази зле на нейната функционалност.</string>
