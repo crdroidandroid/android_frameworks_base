@@ -118,6 +118,7 @@ filegroup {
         ":android.security.legacykeystore-java-source",
         ":android.security.maintenance-java-source",
         ":android.security.metrics-java-source",
+        ":android.security.postprocessor-java-source",
         ":android.system.keystore2-V6-java-source",
         ":android.hardware.cas-V1-java-source",
         ":credstore_aidl",

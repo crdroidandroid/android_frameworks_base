@@ -47,6 +47,7 @@ public final class AttestationUtils {
     private static volatile boolean sBootKeyFallback;
     private static volatile boolean sBootHashFallback;
     private static volatile int sKeyMintAidlVersion;
+    private static volatile boolean sBootHashExtractionInProgress = false;
 
     private AttestationUtils() {}
 
@@ -213,6 +214,11 @@ public final class AttestationUtils {
     public static byte[] getBootHash() {
         byte[] hash = sBootHash;
         if (hash != null) return hash;
+        if (sBootHashExtractionInProgress) {
+            byte[] fallback = deriveBootHashFromKeybox();
+            if (fallback != null) return fallback;
+            return generateRandomBytes(32);
+        }
         synchronized (AttestationUtils.class) {
             hash = sBootHash;
             if (hash == null) {
@@ -282,6 +288,10 @@ public final class AttestationUtils {
     }
 
     private static byte[] extractBootHashFromTee() {
+        if (sBootHashExtractionInProgress) {
+            return null;
+        }
+        sBootHashExtractionInProgress = true;
         final String alias = "trickystore_attestation_key";
         KeyStore ks = null;
         try {
@@ -384,6 +394,7 @@ public final class AttestationUtils {
                     Log.w(TAG, "Failed to remove temporary TEE probe key", e);
                 }
             }
+            sBootHashExtractionInProgress = false;
         }
     }
 
@@ -403,8 +414,10 @@ public final class AttestationUtils {
 
     public static int getOsVersion() {
         // Track the (spoofed) platform release so the attested OS version matches the
-        // build the device reports rather than the real SDK level.
-        Integer fromRelease = osVersionFromRelease(Build.VERSION.RELEASE);
+        // build the device reports. Prefer the PIF-spoofed field: the post-processor
+        // builds this leaf in system_server, where Build.VERSION is unspoofed.
+        Integer fromRelease = osVersionFromRelease(
+                spoofedBuildField("RELEASE", Build.VERSION.RELEASE));
         if (fromRelease != null) return fromRelease;
         switch (Build.VERSION.SDK_INT) {
             case Build.VERSION_CODES.Q: return 100000;
@@ -426,6 +439,16 @@ public final class AttestationUtils {
         int major = Integer.parseInt(m.group(1));
         int minor = m.group(2) != null ? Integer.parseInt(m.group(2)) : 0;
         return major < 1 || major > 99 ? null : major * 10000 + minor * 100;
+    }
+
+    private static String spoofedBuildField(String key, String fallback) {
+        try {
+            String spoofed = android.security.pif.PlayIntegritySpoofService
+                    .getInstance().getSpoofedBuildField(key);
+            if (spoofed != null && !spoofed.isEmpty()) return spoofed;
+        } catch (Throwable ignored) {
+        }
+        return fallback;
     }
 
     public static int getAttestVersion() {
@@ -758,9 +781,11 @@ public final class AttestationUtils {
 
     private static int getFallbackPatchLevel(boolean isLong) {
         // Match the (spoofed) build security patch so the attested level agrees with the
-        // OS the device reports; the current month is only a last resort.
-        String patch = SystemProperties.get("ro.build.version.security_patch", "");
-        if (!patch.isEmpty()) {
+        // OS the device reports; the current month is only a last resort. Prefer the PIF
+        // field: the post-processor runs in system_server where props are unspoofed.
+        String patch = spoofedBuildField("SECURITY_PATCH",
+                SystemProperties.get("ro.build.version.security_patch", ""));
+        if (patch != null && !patch.isEmpty()) {
             Integer parsed = parsePatchLevel(patch, isLong);
             if (parsed != null) return parsed;
         }

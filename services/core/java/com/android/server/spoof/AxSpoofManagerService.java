@@ -23,6 +23,7 @@ import android.net.Uri;
 import android.os.Process;
 import android.os.UserHandle;
 import android.provider.Settings;
+import android.security.trickystore.CertProcessorService;
 import android.security.trickystore.TrickyStoreService;
 import android.text.TextUtils;
 import android.util.Slog;
@@ -66,6 +67,7 @@ public final class AxSpoofManagerService extends SystemService {
     @Override
     public void onStart() {
         publishLocalService(AxSpoofManagerInternal.class, mLocalService);
+        CertProcessorService.register();
     }
 
     @Override
