@@ -196,6 +196,7 @@
     <string name="usage_data_weekly">χρησιμοποιήθηκαν αυτήν την εβδομάδα</string>
     <string name="usage_data_default_suffix">Δεδομένα</string>
     <string name="usage_wifi_default_suffix">Wi-Fi</string>
+    <string name="usage_data_open_settings_a11y_action">Open data usage settings</string>
     <!-- Kill button in notification guts -->
     <string name="force_stop_dlg_title">Αναγκαστική διακοπή;</string>
     <string name="force_stop_dlg_text">Αν επιβάλετε τη διακοπή μιας εφαρμογής, ενδέχεται να μην λειτουργήσει σωστά.</string>
