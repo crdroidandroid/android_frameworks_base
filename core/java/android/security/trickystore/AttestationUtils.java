@@ -429,14 +429,12 @@ public final class AttestationUtils {
     }
 
     public static int getAttestVersion() {
-        // Only reached when fabricating a keybox-backed, KeyMint-shaped leaf: report
-        // the KeyMint version a genuine, updated device would, never the real
-        // hardware's legacy Keymaster or frozen launch-era (first_api_level) version.
+        // Keybox leaves are KeyMint-shaped; report a modern version, but cap at
+        // KeyMint 3.0 since a v400+ leaf must carry a build-matching module hash
+        // that a spoofed device cannot reproduce.
         final int halVersion = getKeyMintAidlVersion();
-        if (halVersion > 0) {
-            return halVersion * 100;
-        }
-        return Math.max(100, Math.min(getSdkAttestVersion(), 400));
+        int version = halVersion > 0 ? halVersion * 100 : getSdkAttestVersion();
+        return Math.max(100, Math.min(version, 300));
     }
 
     public static int getKeymasterVersion() {
