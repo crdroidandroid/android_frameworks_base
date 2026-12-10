@@ -415,16 +415,14 @@ public final class AttestationUtils {
     }
 
     public static int getAttestVersion() {
-        final int firstApiLevel = SystemProperties.getInt("ro.product.first_api_level", -1);
-        if (firstApiLevel > 0) {
-            return apiLevelToAttestVersion(firstApiLevel);
-        }
-        final int sdkVersion = getSdkAttestVersion();
+        // Only reached when fabricating a keybox-backed, KeyMint-shaped leaf: report
+        // the KeyMint version a genuine, updated device would, never the real
+        // hardware's legacy Keymaster or frozen launch-era (first_api_level) version.
         final int halVersion = getKeyMintAidlVersion();
-        if (halVersion > 0 && sdkVersion >= 100) {
-            return Math.min(sdkVersion, halVersion * 100);
+        if (halVersion > 0) {
+            return halVersion * 100;
         }
-        return sdkVersion;
+        return Math.max(100, Math.min(getSdkAttestVersion(), 400));
     }
 
     public static int getKeymasterVersion() {
