@@ -196,6 +196,7 @@
     <string name="usage_data_weekly">použité tento týždeň</string>
     <string name="usage_data_default_suffix">Dáta</string>
     <string name="usage_wifi_default_suffix">Wi-Fi</string>
+    <string name="usage_data_open_settings_a11y_action">Open data usage settings</string>
     <!-- Kill button in notification guts -->
     <string name="force_stop_dlg_title">Vynútiť zastavenie?</string>
     <string name="force_stop_dlg_text">Vynútené ukončenie môže spôsobiť nepredvídateľné správanie aplikácie.</string>
