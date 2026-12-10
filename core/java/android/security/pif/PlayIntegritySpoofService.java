@@ -527,6 +527,12 @@ public final class PlayIntegritySpoofService {
         return mConfigLoaded;
     }
 
+    public String getSpoofedBuildField(String key) {
+        ensureLoaded();
+        if (!mConfigLoaded || key == null) return null;
+        return mBuildFields.get(key);
+    }
+
     public boolean isGmsProcess(String dataDir) {
         if (dataDir == null) return false;
         return dataDir.endsWith("/" + GMS_PACKAGE) || dataDir.endsWith("/" + VENDING_PACKAGE);
