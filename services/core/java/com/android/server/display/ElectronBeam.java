@@ -21,9 +21,11 @@ package com.android.server.display;
 
 import static com.android.internal.policy.TransitionAnimation.hasProtectedContent;
 
+import android.app.ActivityManagerInternal;
 import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.BLASTBufferQueue;
+import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.SurfaceTexture;
 import android.hardware.display.DisplayManagerInternal;
@@ -36,6 +38,7 @@ import android.opengl.EGLSurface;
 import android.opengl.GLES11Ext;
 import android.opengl.GLES20;
 import android.opengl.Matrix;
+import android.os.UserHandle;
 import android.util.Slog;
 import android.view.Display;
 import android.view.DisplayInfo;
@@ -111,6 +114,17 @@ final class ElectronBeam implements ScreenStateAnimator {
     // MODE_BLACKHOLE: fallback vertical position of the physical power button from the
     // natural top edge when SystemUI's device dimen is unavailable.
     private static final float DEFAULT_POWER_BUTTON_Y_FRACTION = 0.38f;
+
+    private static final int DEFAULT_ACCENT_COLOR = 0xFFFF6E40;
+    private static final float PARTICLE_GRAIN_DIVISOR = 216f;
+    private static final float PARTICLE_LIFE = 0.22f;
+    private static final float PARTICLE_TILT_UP = 0.75f;
+    private static final float PARTICLE_TILT_DOWN = 1.35f;
+    private static final float PARTICLE_LIFT = 0.7f;
+    private static final int SHATTER_RINGS = 8;
+    private static final int SHATTER_SECTORS = 16;
+    private static final int SHATTER_STRIDE = 9;
+    private static final float PEEL_RADIUS_FRACTION = 0.07f;
 
     // Shaders are kept inline so the feature does not need new framework raw resources.
     private static final String TEX_VERTEX_SHADER =
@@ -244,6 +258,469 @@ final class ElectronBeam implements ScreenStateAnimator {
             + "    gl_FragColor = vec4(c, 1.0);\n"
             + "}\n";
 
+    private static final String FRAGMENT_PRECISION =
+            "#ifdef GL_FRAGMENT_PRECISION_HIGH\n"
+            + "precision highp float;\n"
+            + "#else\n"
+            + "precision mediump float;\n"
+            + "#endif\n";
+
+    private static final String NOISE_GLSL =
+            "float hash12(vec2 p) {\n"
+            + "    vec3 p3 = fract(vec3(p.xyx) * 0.1031);\n"
+            + "    p3 += dot(p3, p3.yzx + 33.33);\n"
+            + "    return fract((p3.x + p3.y) * p3.z);\n"
+            + "}\n"
+            + "float vnoise(vec2 p) {\n"
+            + "    vec2 i = floor(p);\n"
+            + "    vec2 f = fract(p);\n"
+            + "    vec2 u = f * f * (3.0 - 2.0 * f);\n"
+            + "    float a = hash12(i);\n"
+            + "    float b = hash12(i + vec2(1.0, 0.0));\n"
+            + "    float c = hash12(i + vec2(0.0, 1.0));\n"
+            + "    float d = hash12(i + vec2(1.0, 1.0));\n"
+            + "    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);\n"
+            + "}\n"
+            + "float fbm(vec2 p) {\n"
+            + "    float v = 0.0;\n"
+            + "    float a = 0.5;\n"
+            + "    for (int i = 0; i < 4; i++) {\n"
+            + "        v += a * vnoise(p);\n"
+            + "        p = p * 2.03 + vec2(17.1, 9.7);\n"
+            + "        a *= 0.5;\n"
+            + "    }\n"
+            + "    return v / 0.9375;\n"
+            + "}\n";
+
+    private static final String BURN_FRAGMENT_SHADER =
+            "#extension GL_OES_EGL_image_external : require\n"
+            + FRAGMENT_PRECISION
+            + "uniform samplerExternalOES u_texture;\n"
+            + "uniform mat4 u_screen_to_tex;\n"
+            + "uniform vec2 u_res;\n"
+            + "uniform vec2 u_anchor;\n"
+            + "uniform float u_min_dim;\n"
+            + "uniform float u_max_r;\n"
+            + "uniform float u_front;\n"
+            + "uniform float u_time;\n"
+            + "uniform vec3 u_accent;\n"
+            + "uniform float u_brightness;\n"
+            + "varying vec2 v_pos;\n"
+            + NOISE_GLSL
+            + "void main() {\n"
+            + "    if (u_brightness <= 0.0001) {\n"
+            + "        gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);\n"
+            + "        return;\n"
+            + "    }\n"
+            + "    float d = length(v_pos - u_anchor) / (u_min_dim * u_max_r);\n"
+            + "    if (u_front - d > 0.5) {\n"
+            + "        gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);\n"
+            + "        return;\n"
+            + "    }\n"
+            + "    vec2 srcNorm = v_pos / u_res;\n"
+            + "    if (u_front - d < -0.27) {\n"
+            + "        vec2 uv = (u_screen_to_tex * vec4(srcNorm, 0.0, 1.0)).xy;\n"
+            + "        gl_FragColor = vec4(texture2D(u_texture, uv).rgb * u_brightness, 1.0);\n"
+            + "        return;\n"
+            + "    }\n"
+            + "    vec2 np = v_pos / u_min_dim;\n"
+            + "    float n = fbm(np * 4.0);\n"
+            + "    float fine = vnoise(np * 26.0);\n"
+            + "    float s = d + (n - 0.5) * 0.24 + (fine - 0.5) * 0.05;\n"
+            + "    float e = u_front - s;\n"
+            + "    vec3 c;\n"
+            + "    if (e < 0.0) {\n"
+            + "        float heat = smoothstep(-0.12, 0.0, e);\n"
+            + "        if (heat > 0.0) {\n"
+            + "            vec2 warp = (vec2(vnoise(np * 18.0 + vec2(0.0, u_time * 3.0)),\n"
+            + "                    vnoise(np * 18.0 + vec2(7.3, -u_time * 3.0))) - 0.5)\n"
+            + "                    * (0.006 * heat);\n"
+            + "            srcNorm = clamp(srcNorm + warp, 0.0, 1.0);\n"
+            + "        }\n"
+            + "        vec2 uv = (u_screen_to_tex * vec4(srcNorm, 0.0, 1.0)).xy;\n"
+            + "        c = texture2D(u_texture, uv).rgb;\n"
+            + "        c = mix(c, c * 0.55 + u_accent * 0.12, heat * 0.7);\n"
+            + "        c *= 1.0 - 0.85 * smoothstep(-0.035, -0.004, e);\n"
+            + "        c += u_accent * (exp(e / 0.006) * 0.9);\n"
+            + "    } else {\n"
+            + "        float rim = exp(-e / 0.010);\n"
+            + "        float glow = exp(-e / 0.045) * 0.55;\n"
+            + "        float flick = 0.65 + 0.7 * vnoise(np * 30.0 + vec2(0.0, u_time * 8.0));\n"
+            + "        c = u_accent * ((rim * 1.3 + glow) * flick);\n"
+            + "        c = mix(c, vec3(1.0, 0.96, 0.88),\n"
+            + "                clamp(rim * flick - 0.6, 0.0, 1.0) * 0.8);\n"
+            + "        vec2 cg = np * 60.0;\n"
+            + "        vec2 cell = floor(cg);\n"
+            + "        float h = hash12(cell);\n"
+            + "        if (h > 0.965) {\n"
+            + "            float spark = smoothstep(0.38, 0.08, length(fract(cg) - 0.5));\n"
+            + "            float life = 1.0\n"
+            + "                    - smoothstep(0.0, 0.12 + 0.2 * hash12(cell + 3.1), e);\n"
+            + "            float tw = 0.6 + 0.4 * sin(u_time * 40.0 + h * 90.0);\n"
+            + "            c += u_accent * (spark * life * tw * 1.6);\n"
+            + "        }\n"
+            + "    }\n"
+            + "    gl_FragColor = vec4(min(c, vec3(1.0)) * u_brightness, 1.0);\n"
+            + "}\n";
+
+    private static final String PARTICLE_RELEASE_GLSL =
+            "uniform vec2 u_anchor;\n"
+            + "uniform vec2 u_tilt;\n"
+            + "uniform float u_s_range;\n"
+            + "uniform float u_grain;\n"
+            + "uniform float u_min_dim;\n"
+            + "uniform float u_t;\n"
+            + NOISE_GLSL
+            + "float releaseTime(vec2 cell) {\n"
+            + "    vec2 center = (cell + 0.5) * u_grain;\n"
+            + "    vec2 dv = center - u_anchor;\n"
+            + "    dv.y *= (dv.y > 0.0) ? u_tilt.x : u_tilt.y;\n"
+            + "    float s = clamp(length(dv) / u_s_range, 0.0, 1.0);\n"
+            + "    float ragged = vnoise(center / (u_min_dim * 0.07));\n"
+            + "    return 0.01 + s * 0.62 + (hash12(cell) * 0.6 + ragged * 0.4) * 0.15;\n"
+            + "}\n";
+
+    private static final String PARTICLE_FRAGMENT_SHADER =
+            "#extension GL_OES_EGL_image_external : require\n"
+            + FRAGMENT_PRECISION
+            + "uniform samplerExternalOES u_texture;\n"
+            + "uniform mat4 u_screen_to_tex;\n"
+            + "uniform vec2 u_res;\n"
+            + "uniform float u_brightness;\n"
+            + "varying vec2 v_pos;\n"
+            + PARTICLE_RELEASE_GLSL
+            + "void main() {\n"
+            + "    vec2 cell = floor(v_pos / u_grain);\n"
+            + "    float rel = releaseTime(cell);\n"
+            + "    if (u_brightness <= 0.0001 || u_t >= rel) {\n"
+            + "        gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);\n"
+            + "        return;\n"
+            + "    }\n"
+            + "    vec2 uv = (u_screen_to_tex * vec4(v_pos / u_res, 0.0, 1.0)).xy;\n"
+            + "    vec3 c = texture2D(u_texture, uv).rgb;\n"
+            + "    float pre = smoothstep(rel - 0.07, rel, u_t) * smoothstep(0.0, 0.02, u_t);\n"
+            + "    float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));\n"
+            + "    float spark = step(0.55, hash12(cell + 5.7));\n"
+            + "    c = mix(c, vec3(luma) * 1.3 + 0.1 * spark, pre * 0.55);\n"
+            + "    c *= 1.0 - pre * 0.6 * (1.0 - spark);\n"
+            + "    gl_FragColor = vec4(min(c, vec3(1.0)) * u_brightness, 1.0);\n"
+            + "}\n";
+
+    private static final String GRAIN_VERTEX_SHADER =
+            "uniform mat4 u_proj;\n"
+            + "uniform mat4 u_screen_to_tex;\n"
+            + "uniform vec2 u_res;\n"
+            + "uniform float u_life;\n"
+            + "uniform vec2 u_wind;\n"
+            + "uniform float u_drift;\n"
+            + "attribute vec2 a_cell;\n"
+            + "varying vec2 v_uv;\n"
+            + "varying float v_alpha;\n"
+            + "varying float v_lp;\n"
+            + PARTICLE_RELEASE_GLSL
+            + "void main() {\n"
+            + "    float lp = (u_t - releaseTime(a_cell)) / u_life;\n"
+            + "    if (lp < 0.0 || lp >= 1.0) {\n"
+            + "        v_uv = vec2(0.0);\n"
+            + "        v_alpha = 0.0;\n"
+            + "        v_lp = 0.0;\n"
+            + "        gl_PointSize = 1.0;\n"
+            + "        gl_Position = vec4(-2.0, -2.0, 0.0, 1.0);\n"
+            + "        return;\n"
+            + "    }\n"
+            + "    vec2 center = (a_cell + 0.5) * u_grain;\n"
+            + "    float r1 = hash12(a_cell + 19.19);\n"
+            + "    float r2 = hash12(a_cell + 73.31);\n"
+            + "    vec2 away = center - u_anchor;\n"
+            + "    vec2 base = normalize(away / max(length(away), 1.0) + u_wind);\n"
+            + "    float ang = (r1 - 0.5) * 1.1;\n"
+            + "    float ca = cos(ang);\n"
+            + "    float sa = sin(ang);\n"
+            + "    vec2 dir = vec2(base.x * ca - base.y * sa, base.x * sa + base.y * ca);\n"
+            + "    float travel = u_drift * (0.35 + 0.9 * r2) * lp * (0.3 + 0.7 * lp);\n"
+            + "    float wobble = sin(lp * 9.0 + r1 * 6.2832) * u_grain * 1.5 * lp;\n"
+            + "    vec2 pos = center + dir * travel + vec2(-dir.y, dir.x) * wobble;\n"
+            + "    v_uv = (u_screen_to_tex * vec4(center / u_res, 0.0, 1.0)).xy;\n"
+            + "    v_alpha = pow(1.0 - lp, 0.9);\n"
+            + "    v_lp = lp;\n"
+            + "    gl_PointSize = max(1.0, u_grain * mix(1.0, 0.5, lp));\n"
+            + "    gl_Position = u_proj * vec4(pos, 0.0, 1.0);\n"
+            + "}\n";
+
+    private static final String GRAIN_FRAGMENT_SHADER =
+            "#extension GL_OES_EGL_image_external : require\n"
+            + FRAGMENT_PRECISION
+            + "uniform samplerExternalOES u_texture;\n"
+            + "uniform float u_brightness;\n"
+            + "varying vec2 v_uv;\n"
+            + "varying float v_alpha;\n"
+            + "varying float v_lp;\n"
+            + "void main() {\n"
+            + "    vec3 c = texture2D(u_texture, v_uv).rgb;\n"
+            + "    float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));\n"
+            + "    c = mix(c, vec3(luma) * 1.3 + 0.12, 0.4 + 0.4 * v_lp);\n"
+            + "    float a = v_alpha * u_brightness;\n"
+            + "    gl_FragColor = vec4(min(c, vec3(1.0)) * a, a);\n"
+            + "}\n";
+
+    private static final String FX_HEADER =
+            "#extension GL_OES_EGL_image_external : require\n"
+            + FRAGMENT_PRECISION
+            + "uniform samplerExternalOES u_texture;\n"
+            + "uniform mat4 u_screen_to_tex;\n"
+            + "uniform vec2 u_res;\n"
+            + "uniform vec2 u_anchor;\n"
+            + "uniform float u_min_dim;\n"
+            + "uniform float u_max_r;\n"
+            + "uniform float u_t;\n"
+            + "uniform vec3 u_accent;\n"
+            + "uniform vec2 u_corner;\n"
+            + "uniform vec2 u_dir;\n"
+            + "uniform float u_front;\n"
+            + "uniform float u_radius;\n"
+            + "varying vec2 v_pos;\n"
+            + NOISE_GLSL
+            + "vec3 tex(vec2 pos) {\n"
+            + "    vec2 n = clamp(pos / u_res, 0.0, 1.0);\n"
+            + "    return texture2D(u_texture, (u_screen_to_tex * vec4(n, 0.0, 1.0)).xy).rgb;\n"
+            + "}\n"
+            + "float radialAt(vec2 pos) {\n"
+            + "    return clamp(length(pos - u_anchor) / (u_min_dim * u_max_r), 0.0, 1.0);\n"
+            + "}\n"
+            + "float luma(vec3 c) {\n"
+            + "    return dot(c, vec3(0.2126, 0.7152, 0.0722));\n"
+            + "}\n";
+
+    private static final String NEON_FRAGMENT_SHADER =
+            FX_HEADER
+            + "void main() {\n"
+            + "    vec3 c = tex(v_pos);\n"
+            + "    float lt = clamp((u_t - radialAt(v_pos) * 0.35) / 0.65, 0.0, 1.0);\n"
+            + "    if (lt <= 0.0) {\n"
+            + "        gl_FragColor = vec4(c, 1.0);\n"
+            + "        return;\n"
+            + "    }\n"
+            + "    if (lt >= 1.0) {\n"
+            + "        gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);\n"
+            + "        return;\n"
+            + "    }\n"
+            + "    float k = max(1.5, u_min_dim / 540.0);\n"
+            + "    float s00 = luma(tex(v_pos + vec2(-k, -k)));\n"
+            + "    float s10 = luma(tex(v_pos + vec2(0.0, -k)));\n"
+            + "    float s20 = luma(tex(v_pos + vec2(k, -k)));\n"
+            + "    float s01 = luma(tex(v_pos + vec2(-k, 0.0)));\n"
+            + "    float s21 = luma(tex(v_pos + vec2(k, 0.0)));\n"
+            + "    float s02 = luma(tex(v_pos + vec2(-k, k)));\n"
+            + "    float s12 = luma(tex(v_pos + vec2(0.0, k)));\n"
+            + "    float s22 = luma(tex(v_pos + vec2(k, k)));\n"
+            + "    float gx = (s20 + 2.0 * s21 + s22) - (s00 + 2.0 * s01 + s02);\n"
+            + "    float gy = (s02 + 2.0 * s12 + s22) - (s00 + 2.0 * s10 + s20);\n"
+            + "    float edge = clamp(length(vec2(gx, gy)) * 1.6, 0.0, 1.0);\n"
+            + "    float fill = 1.0 - smoothstep(0.0, 0.4, lt);\n"
+            + "    float glow = smoothstep(0.0, 0.25, lt) * (1.0 - smoothstep(0.55, 1.0, lt));\n"
+            + "    float flick = 0.85 + 0.15 * sin(u_t * 90.0 + v_pos.y * 0.05);\n"
+            + "    vec3 col = c * fill + u_accent * (edge * glow * 1.6 * flick)\n"
+            + "            + vec3(edge * edge * edge * glow * 0.6);\n"
+            + "    gl_FragColor = vec4(min(col, vec3(1.0)), 1.0);\n"
+            + "}\n";
+
+    private static final String HALFTONE_FRAGMENT_SHADER =
+            FX_HEADER
+            + "void main() {\n"
+            + "    vec3 c = tex(v_pos);\n"
+            + "    if (u_t <= 0.0) {\n"
+            + "        gl_FragColor = vec4(c, 1.0);\n"
+            + "        return;\n"
+            + "    }\n"
+            + "    float g = max(6.0, u_min_dim / 46.0);\n"
+            + "    vec2 q = vec2(0.8660254 * v_pos.x + 0.5 * v_pos.y,\n"
+            + "            -0.5 * v_pos.x + 0.8660254 * v_pos.y) / g;\n"
+            + "    vec2 cell = floor(q) + 0.5;\n"
+            + "    vec2 center = vec2(0.8660254 * cell.x - 0.5 * cell.y,\n"
+            + "            0.5 * cell.x + 0.8660254 * cell.y) * g;\n"
+            + "    float lt = clamp((u_t - radialAt(center) * 0.4) / 0.6, 0.0, 1.0);\n"
+            + "    if (lt <= 0.0) {\n"
+            + "        gl_FragColor = vec4(c, 1.0);\n"
+            + "        return;\n"
+            + "    }\n"
+            + "    if (lt >= 1.0) {\n"
+            + "        gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);\n"
+            + "        return;\n"
+            + "    }\n"
+            + "    vec3 cc = tex(center);\n"
+            + "    float l = luma(cc);\n"
+            + "    float radius = (0.15 + 0.85 * sqrt(l)) * 0.62\n"
+            + "            * (1.0 - smoothstep(0.35, 1.0, lt));\n"
+            + "    float aa = 1.2 / g;\n"
+            + "    float dist = length(fract(q) - 0.5);\n"
+            + "    float mask = 1.0 - smoothstep(radius - aa, radius + aa, dist);\n"
+            + "    vec3 ink = mix(cc, u_accent * (0.35 + 0.9 * l), 0.55)\n"
+            + "            * (mask * (1.0 - smoothstep(0.85, 1.0, lt)));\n"
+            + "    vec3 col = mix(c, min(ink, vec3(1.0)), smoothstep(0.0, 0.3, lt));\n"
+            + "    gl_FragColor = vec4(col, 1.0);\n"
+            + "}\n";
+
+    private static final String FLASH_FRAGMENT_SHADER =
+            FX_HEADER
+            + "void main() {\n"
+            + "    vec3 c = tex(v_pos);\n"
+            + "    if (u_t <= 0.0) {\n"
+            + "        gl_FragColor = vec4(c, 1.0);\n"
+            + "        return;\n"
+            + "    }\n"
+            + "    float lt = clamp((u_t - radialAt(v_pos) * 0.3) / 0.7, 0.0, 1.0);\n"
+            + "    float expo = smoothstep(0.0, 0.4, lt);\n"
+            + "    vec3 col = 1.0 - pow(max(1.0 - c, vec3(0.0)), vec3(1.0 + 7.0 * expo));\n"
+            + "    col = mix(col, vec3(1.0), expo * expo);\n"
+            + "    col = mix(col, u_accent, smoothstep(0.4, 0.7, lt));\n"
+            + "    float r = length(v_pos - u_anchor) / u_min_dim;\n"
+            + "    float pop = sin(clamp(u_t / 0.6, 0.0, 1.0) * 3.14159265);\n"
+            + "    col += u_accent * (exp(-r * 3.0) * pop * 0.5);\n"
+            + "    col *= 1.0 - smoothstep(0.55, 1.0, lt);\n"
+            + "    gl_FragColor = vec4(min(col, vec3(1.0)), 1.0);\n"
+            + "}\n";
+
+    private static final String THERMAL_FRAGMENT_SHADER =
+            FX_HEADER
+            + "vec3 thermal(float h) {\n"
+            + "    vec3 a = mix(vec3(0.0), vec3(0.32, 0.0, 0.45), smoothstep(0.0, 0.2, h));\n"
+            + "    a = mix(a, vec3(0.85, 0.05, 0.25), smoothstep(0.2, 0.45, h));\n"
+            + "    a = mix(a, vec3(1.0, 0.5, 0.0), smoothstep(0.45, 0.7, h));\n"
+            + "    a = mix(a, vec3(1.0, 0.92, 0.3), smoothstep(0.7, 0.88, h));\n"
+            + "    return mix(a, vec3(1.0), smoothstep(0.88, 1.0, h));\n"
+            + "}\n"
+            + "void main() {\n"
+            + "    vec3 c = tex(v_pos);\n"
+            + "    float lt = clamp((u_t - radialAt(v_pos) * 0.3) / 0.7, 0.0, 1.0);\n"
+            + "    if (lt <= 0.0) {\n"
+            + "        gl_FragColor = vec4(c, 1.0);\n"
+            + "        return;\n"
+            + "    }\n"
+            + "    if (lt >= 1.0) {\n"
+            + "        gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);\n"
+            + "        return;\n"
+            + "    }\n"
+            + "    float cool = smoothstep(0.25, 1.0, lt);\n"
+            + "    vec2 np = v_pos / (u_min_dim * 0.02) + vec2(0.0, u_t * 6.0);\n"
+            + "    float shimmer = (vnoise(np) - 0.5) * 0.06;\n"
+            + "    float heat = max((luma(c) * 0.85 + 0.15 + shimmer) * (1.0 - cool), 0.0);\n"
+            + "    gl_FragColor = vec4(mix(c, thermal(heat), smoothstep(0.0, 0.3, lt)), 1.0);\n"
+            + "}\n";
+
+    private static final String PEEL_FRAGMENT_SHADER =
+            FX_HEADER
+            + "void main() {\n"
+            + "    float s = dot(v_pos - u_corner, u_dir);\n"
+            + "    float x = s - u_front;\n"
+            + "    float r = u_radius;\n"
+            + "    if (x >= r) {\n"
+            + "        float shadow = 1.0 - 0.45 * (1.0 - smoothstep(0.0, r * 1.5, x - r));\n"
+            + "        gl_FragColor = vec4(tex(v_pos) * shadow, 1.0);\n"
+            + "        return;\n"
+            + "    }\n"
+            + "    if (x <= -r) {\n"
+            + "        gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);\n"
+            + "        return;\n"
+            + "    }\n"
+            + "    float phi = 3.14159265 - asin(clamp(x / r, -1.0, 1.0));\n"
+            + "    float u = u_front - r * phi;\n"
+            + "    if (u < 0.0) {\n"
+            + "        gl_FragColor = vec4(x > 0.0 ? tex(v_pos) * 0.55 : vec3(0.0), 1.0);\n"
+            + "        return;\n"
+            + "    }\n"
+            + "    vec3 c = tex(v_pos + (u - s) * u_dir);\n"
+            + "    float shade = 0.35 + 0.65 * (-cos(phi));\n"
+            + "    c = c * shade * 0.9 + u_accent * (0.1 * shade);\n"
+            + "    gl_FragColor = vec4(min(c, vec3(1.0)), 1.0);\n"
+            + "}\n";
+
+    private static final String RIPPLE_FRAGMENT_SHADER =
+            FX_HEADER
+            + "void main() {\n"
+            + "    vec2 dv = v_pos - u_anchor;\n"
+            + "    float r = length(dv);\n"
+            + "    float rn = r / (u_min_dim * u_max_r);\n"
+            + "    float front = u_t * 1.6;\n"
+            + "    if (rn >= front) {\n"
+            + "        gl_FragColor = vec4(tex(v_pos), 1.0);\n"
+            + "        return;\n"
+            + "    }\n"
+            + "    float k = front - rn;\n"
+            + "    float sink = 1.0 - smoothstep(0.0, 0.5, k);\n"
+            + "    if (sink <= 0.0) {\n"
+            + "        gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);\n"
+            + "        return;\n"
+            + "    }\n"
+            + "    vec2 dir = r > 0.0001 ? dv / r : vec2(0.0);\n"
+            + "    float amp = u_min_dim * 0.018 * exp(-k * 2.5) * smoothstep(0.0, 0.04, k);\n"
+            + "    float ph = rn * 46.0 - u_t * 30.0;\n"
+            + "    vec3 c = tex(v_pos + dir * (sin(ph) * amp));\n"
+            + "    float spec = pow(max(cos(ph), 0.0), 6.0) * exp(-k * 3.0) * 0.35\n"
+            + "            * smoothstep(0.0, 0.04, k);\n"
+            + "    c = (c + mix(vec3(1.0), u_accent, 0.5) * spec) * sink;\n"
+            + "    gl_FragColor = vec4(min(c, vec3(1.0)), 1.0);\n"
+            + "}\n";
+
+    private static final String SHATTER_VERTEX_SHADER =
+            "uniform mat4 u_proj;\n"
+            + "uniform vec2 u_anchor;\n"
+            + "uniform float u_min_dim;\n"
+            + "uniform float u_max_r;\n"
+            + "uniform float u_t;\n"
+            + "attribute vec2 a_pos;\n"
+            + "attribute vec2 a_center;\n"
+            + "attribute vec2 a_rand;\n"
+            + "attribute vec3 a_edge;\n"
+            + "varying vec2 v_src;\n"
+            + "varying vec3 v_edge;\n"
+            + "varying float v_shade;\n"
+            + "varying float v_crack;\n"
+            + "void main() {\n"
+            + "    float d = length(a_center - u_anchor) / (u_min_dim * u_max_r);\n"
+            + "    d = clamp(d, 0.0, 1.0);\n"
+            + "    float lp = clamp((u_t - (0.12 + d * 0.38 + a_rand.x * 0.1)) / 0.4, 0.0, 1.0);\n"
+            + "    float ang = (a_rand.y - 0.5) * 3.0 * lp * lp;\n"
+            + "    float ca = cos(ang);\n"
+            + "    float sa = sin(ang);\n"
+            + "    vec2 off = a_pos - a_center;\n"
+            + "    off = vec2(off.x * ca - off.y * sa, off.x * sa + off.y * ca)\n"
+            + "            * (1.0 - 0.55 * lp);\n"
+            + "    vec2 away = a_center - u_anchor;\n"
+            + "    float al = length(away);\n"
+            + "    vec2 push = al > 0.001 ? away / al : vec2(0.0);\n"
+            + "    vec2 pos = a_center + off\n"
+            + "            + push * (u_min_dim * (0.03 + 0.12 * a_rand.y) * lp);\n"
+            + "    v_src = a_pos;\n"
+            + "    v_edge = a_edge;\n"
+            + "    v_shade = (1.0 - lp) * (1.0 - 0.25 * lp);\n"
+            + "    v_crack = smoothstep(d * 0.35, d * 0.35 + 0.1, u_t) * (1.0 - lp);\n"
+            + "    gl_Position = u_proj * vec4(pos, 0.0, 1.0);\n"
+            + "}\n";
+
+    private static final String SHATTER_FRAGMENT_SHADER =
+            "#extension GL_OES_EGL_image_external : require\n"
+            + FRAGMENT_PRECISION
+            + "uniform samplerExternalOES u_texture;\n"
+            + "uniform mat4 u_screen_to_tex;\n"
+            + "uniform vec2 u_res;\n"
+            + "uniform vec3 u_accent;\n"
+            + "varying vec2 v_src;\n"
+            + "varying vec3 v_edge;\n"
+            + "varying float v_shade;\n"
+            + "varying float v_crack;\n"
+            + "void main() {\n"
+            + "    vec2 n = clamp(v_src / u_res, 0.0, 1.0);\n"
+            + "    vec3 c = texture2D(u_texture, (u_screen_to_tex * vec4(n, 0.0, 1.0)).xy).rgb;\n"
+            + "    c *= v_shade;\n"
+            + "    if (v_crack > 0.0) {\n"
+            + "        float e = min(min(v_edge.x, v_edge.y), v_edge.z);\n"
+            + "        float line = (1.0 - smoothstep(0.6, 1.8, e)) * v_crack;\n"
+            + "        float glint = (1.0 - smoothstep(1.8, 6.0, e)) * v_crack * 0.25;\n"
+            + "        c += vec3(line * 0.85) + u_accent * glint;\n"
+            + "    }\n"
+            + "    gl_FragColor = vec4(min(c, vec3(1.0)), 1.0);\n"
+            + "}\n";
+
     private final int mDisplayId;
 
     // Set to true when the animation context has been fully prepared.
@@ -300,6 +777,39 @@ final class ElectronBeam implements ScreenStateAnimator {
     private int mBhSwirlLoc, mBhChromaLoc, mBhHorizonLoc, mBhGlowLoc, mBhFeatherLoc;
     private int mBhBrightnessLoc;
 
+    private int mBurnProgram;
+    private int mBurnPosLoc, mBurnProjLoc, mBurnResLoc, mBurnScreenToTexLoc, mBurnTexUnitLoc;
+    private int mBurnAnchorLoc, mBurnMinDimLoc, mBurnMaxRLoc, mBurnFrontLoc, mBurnTimeLoc;
+    private int mBurnAccentLoc, mBurnBrightnessLoc;
+    private int mAccentColor = DEFAULT_ACCENT_COLOR;
+
+    private int mParticleProgram;
+    private int mPtPosLoc, mPtProjLoc, mPtResLoc, mPtScreenToTexLoc, mPtTexUnitLoc;
+    private int mPtAnchorLoc, mPtTiltLoc, mPtSRangeLoc, mPtGrainLoc, mPtMinDimLoc;
+    private int mPtTLoc, mPtBrightnessLoc;
+    private int mGrainProgram;
+    private int mGrCellLoc, mGrProjLoc, mGrResLoc, mGrScreenToTexLoc, mGrTexUnitLoc;
+    private int mGrAnchorLoc, mGrTiltLoc, mGrSRangeLoc, mGrGrainLoc, mGrMinDimLoc;
+    private int mGrTLoc, mGrLifeLoc, mGrWindLoc, mGrDriftLoc, mGrBrightnessLoc;
+    private final int[] mGrainVbo = new int[1];
+    private int mGrainCount;
+    private float mGrainSize;
+    // Grain cell positions only depend on the display size, so keep them across prepares.
+    private FloatBuffer mGrainCells;
+    private int mGrainCols, mGrainRows;
+
+    private int mFxProgram;
+    private int mFxPosLoc, mFxProjLoc, mFxResLoc, mFxScreenToTexLoc, mFxTexUnitLoc;
+    private int mFxAnchorLoc, mFxMinDimLoc, mFxMaxRLoc, mFxTLoc, mFxAccentLoc;
+    private int mFxCornerLoc, mFxDirLoc, mFxFrontLoc, mFxRadiusLoc;
+
+    private int mShatterProgram;
+    private int mShPosLoc, mShCenterLoc, mShRandLoc, mShEdgeLoc, mShProjLoc, mShResLoc;
+    private int mShScreenToTexLoc, mShTexUnitLoc, mShAnchorLoc, mShMinDimLoc, mShMaxRLoc;
+    private int mShTLoc, mShAccentLoc;
+    private final int[] mShatterVbo = new int[1];
+    private int mShatterVertexCount;
+
     // Vertex and corresponding texture coordinates.
     // We have 4 2D vertices, so 8 elements.  The vertices form a quad.
     private final FloatBuffer mVertexBuffer = createNativeFloatBuffer(8);
@@ -346,8 +856,11 @@ final class ElectronBeam implements ScreenStateAnimator {
         mDisplayHeight = displayInfo.getNaturalHeight();
         mSwapAxes = displayInfo.rotation == Surface.ROTATION_90
                 || displayInfo.rotation == Surface.ROTATION_270;
-        if (mMode == MODE_BLACKHOLE) {
+        if (usesPowerButtonAnchor(mMode)) {
             resolvePowerButtonY(context, displayInfo);
+        }
+        if (usesAccentColor(mMode)) {
+            mAccentColor = resolveAccentColor(context);
         }
 
         final boolean isWideColor = displayInfo.colorMode == Display.COLOR_MODE_DISPLAY_P3;
@@ -505,6 +1018,20 @@ final class ElectronBeam implements ScreenStateAnimator {
             return true;
         }
 
+        if (mMode == MODE_BURN) {
+            return initBurnShader();
+        }
+        if (mMode == MODE_PARTICLE) {
+            return initParticleShaders();
+        }
+        if (mMode == MODE_SHATTER) {
+            return initShatterShader();
+        }
+        final String fxShader = fxFragmentShader(mMode);
+        if (fxShader != null) {
+            return initFxShader(fxShader);
+        }
+
         mTexProgram = createProgram(TEX_VERTEX_SHADER, TEX_FRAGMENT_SHADER);
         mSolidProgram = createProgram(SOLID_VERTEX_SHADER, SOLID_FRAGMENT_SHADER);
         GLES20.glReleaseShaderCompiler();
@@ -533,6 +1060,249 @@ final class ElectronBeam implements ScreenStateAnimator {
         return true;
     }
 
+    private boolean initBurnShader() {
+        mBurnProgram = createProgram(BLACKHOLE_VERTEX_SHADER, BURN_FRAGMENT_SHADER);
+        GLES20.glReleaseShaderCompiler();
+        if (mBurnProgram == 0) {
+            return false;
+        }
+        mBurnPosLoc = GLES20.glGetAttribLocation(mBurnProgram, "a_pos");
+        mBurnProjLoc = GLES20.glGetUniformLocation(mBurnProgram, "u_proj");
+        mBurnResLoc = GLES20.glGetUniformLocation(mBurnProgram, "u_res");
+        mBurnScreenToTexLoc = GLES20.glGetUniformLocation(mBurnProgram, "u_screen_to_tex");
+        mBurnTexUnitLoc = GLES20.glGetUniformLocation(mBurnProgram, "u_texture");
+        mBurnAnchorLoc = GLES20.glGetUniformLocation(mBurnProgram, "u_anchor");
+        mBurnMinDimLoc = GLES20.glGetUniformLocation(mBurnProgram, "u_min_dim");
+        mBurnMaxRLoc = GLES20.glGetUniformLocation(mBurnProgram, "u_max_r");
+        mBurnFrontLoc = GLES20.glGetUniformLocation(mBurnProgram, "u_front");
+        mBurnTimeLoc = GLES20.glGetUniformLocation(mBurnProgram, "u_time");
+        mBurnAccentLoc = GLES20.glGetUniformLocation(mBurnProgram, "u_accent");
+        mBurnBrightnessLoc = GLES20.glGetUniformLocation(mBurnProgram, "u_brightness");
+
+        GLES20.glUseProgram(mBurnProgram);
+        GLES20.glUniform1i(mBurnTexUnitLoc, 0);
+        GLES20.glUseProgram(0);
+        return true;
+    }
+
+    private boolean initParticleShaders() {
+        mParticleProgram = createProgram(BLACKHOLE_VERTEX_SHADER, PARTICLE_FRAGMENT_SHADER);
+        mGrainProgram = createProgram(GRAIN_VERTEX_SHADER, GRAIN_FRAGMENT_SHADER);
+        GLES20.glReleaseShaderCompiler();
+        if (mParticleProgram == 0 || mGrainProgram == 0) {
+            return false;
+        }
+        mPtPosLoc = GLES20.glGetAttribLocation(mParticleProgram, "a_pos");
+        mPtProjLoc = GLES20.glGetUniformLocation(mParticleProgram, "u_proj");
+        mPtResLoc = GLES20.glGetUniformLocation(mParticleProgram, "u_res");
+        mPtScreenToTexLoc = GLES20.glGetUniformLocation(mParticleProgram, "u_screen_to_tex");
+        mPtTexUnitLoc = GLES20.glGetUniformLocation(mParticleProgram, "u_texture");
+        mPtAnchorLoc = GLES20.glGetUniformLocation(mParticleProgram, "u_anchor");
+        mPtTiltLoc = GLES20.glGetUniformLocation(mParticleProgram, "u_tilt");
+        mPtSRangeLoc = GLES20.glGetUniformLocation(mParticleProgram, "u_s_range");
+        mPtGrainLoc = GLES20.glGetUniformLocation(mParticleProgram, "u_grain");
+        mPtMinDimLoc = GLES20.glGetUniformLocation(mParticleProgram, "u_min_dim");
+        mPtTLoc = GLES20.glGetUniformLocation(mParticleProgram, "u_t");
+        mPtBrightnessLoc = GLES20.glGetUniformLocation(mParticleProgram, "u_brightness");
+
+        mGrCellLoc = GLES20.glGetAttribLocation(mGrainProgram, "a_cell");
+        mGrProjLoc = GLES20.glGetUniformLocation(mGrainProgram, "u_proj");
+        mGrResLoc = GLES20.glGetUniformLocation(mGrainProgram, "u_res");
+        mGrScreenToTexLoc = GLES20.glGetUniformLocation(mGrainProgram, "u_screen_to_tex");
+        mGrTexUnitLoc = GLES20.glGetUniformLocation(mGrainProgram, "u_texture");
+        mGrAnchorLoc = GLES20.glGetUniformLocation(mGrainProgram, "u_anchor");
+        mGrTiltLoc = GLES20.glGetUniformLocation(mGrainProgram, "u_tilt");
+        mGrSRangeLoc = GLES20.glGetUniformLocation(mGrainProgram, "u_s_range");
+        mGrGrainLoc = GLES20.glGetUniformLocation(mGrainProgram, "u_grain");
+        mGrMinDimLoc = GLES20.glGetUniformLocation(mGrainProgram, "u_min_dim");
+        mGrTLoc = GLES20.glGetUniformLocation(mGrainProgram, "u_t");
+        mGrLifeLoc = GLES20.glGetUniformLocation(mGrainProgram, "u_life");
+        mGrWindLoc = GLES20.glGetUniformLocation(mGrainProgram, "u_wind");
+        mGrDriftLoc = GLES20.glGetUniformLocation(mGrainProgram, "u_drift");
+        mGrBrightnessLoc = GLES20.glGetUniformLocation(mGrainProgram, "u_brightness");
+
+        GLES20.glUseProgram(mParticleProgram);
+        GLES20.glUniform1i(mPtTexUnitLoc, 0);
+        GLES20.glUseProgram(mGrainProgram);
+        GLES20.glUniform1i(mGrTexUnitLoc, 0);
+        GLES20.glUseProgram(0);
+
+        final float minDim = Math.max(1.0f, Math.min(mDisplayWidth, mDisplayHeight));
+        mGrainSize = Math.max(2.0f, Math.round(minDim / PARTICLE_GRAIN_DIVISOR));
+        final int cols = (int) Math.ceil(mDisplayWidth / mGrainSize);
+        final int rows = (int) Math.ceil(mDisplayHeight / mGrainSize);
+        if (mGrainCells == null || mGrainCols != cols || mGrainRows != rows) {
+            final FloatBuffer cells = createNativeFloatBuffer(cols * rows * 2);
+            for (int y = 0; y < rows; y++) {
+                for (int x = 0; x < cols; x++) {
+                    cells.put(x);
+                    cells.put(y);
+                }
+            }
+            mGrainCells = cells;
+            mGrainCols = cols;
+            mGrainRows = rows;
+        }
+        mGrainCells.position(0);
+        GLES20.glGenBuffers(1, mGrainVbo, 0);
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, mGrainVbo[0]);
+        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, cols * rows * 2 * 4, mGrainCells,
+                GLES20.GL_STATIC_DRAW);
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0);
+        mGrainCount = cols * rows;
+        return mGrainVbo[0] != 0;
+    }
+
+    private static String fxFragmentShader(int mode) {
+        switch (mode) {
+            case MODE_NEON:
+                return NEON_FRAGMENT_SHADER;
+            case MODE_HALFTONE:
+                return HALFTONE_FRAGMENT_SHADER;
+            case MODE_FLASH:
+                return FLASH_FRAGMENT_SHADER;
+            case MODE_THERMAL:
+                return THERMAL_FRAGMENT_SHADER;
+            case MODE_PEEL:
+                return PEEL_FRAGMENT_SHADER;
+            case MODE_RIPPLE:
+                return RIPPLE_FRAGMENT_SHADER;
+            default:
+                return null;
+        }
+    }
+
+    private boolean initFxShader(String fragmentShader) {
+        mFxProgram = createProgram(BLACKHOLE_VERTEX_SHADER, fragmentShader);
+        GLES20.glReleaseShaderCompiler();
+        if (mFxProgram == 0) {
+            return false;
+        }
+        mFxPosLoc = GLES20.glGetAttribLocation(mFxProgram, "a_pos");
+        mFxProjLoc = GLES20.glGetUniformLocation(mFxProgram, "u_proj");
+        mFxResLoc = GLES20.glGetUniformLocation(mFxProgram, "u_res");
+        mFxScreenToTexLoc = GLES20.glGetUniformLocation(mFxProgram, "u_screen_to_tex");
+        mFxTexUnitLoc = GLES20.glGetUniformLocation(mFxProgram, "u_texture");
+        mFxAnchorLoc = GLES20.glGetUniformLocation(mFxProgram, "u_anchor");
+        mFxMinDimLoc = GLES20.glGetUniformLocation(mFxProgram, "u_min_dim");
+        mFxMaxRLoc = GLES20.glGetUniformLocation(mFxProgram, "u_max_r");
+        mFxTLoc = GLES20.glGetUniformLocation(mFxProgram, "u_t");
+        mFxAccentLoc = GLES20.glGetUniformLocation(mFxProgram, "u_accent");
+        mFxCornerLoc = GLES20.glGetUniformLocation(mFxProgram, "u_corner");
+        mFxDirLoc = GLES20.glGetUniformLocation(mFxProgram, "u_dir");
+        mFxFrontLoc = GLES20.glGetUniformLocation(mFxProgram, "u_front");
+        mFxRadiusLoc = GLES20.glGetUniformLocation(mFxProgram, "u_radius");
+
+        GLES20.glUseProgram(mFxProgram);
+        GLES20.glUniform1i(mFxTexUnitLoc, 0);
+        GLES20.glUseProgram(0);
+        return true;
+    }
+
+    private boolean initShatterShader() {
+        mShatterProgram = createProgram(SHATTER_VERTEX_SHADER, SHATTER_FRAGMENT_SHADER);
+        GLES20.glReleaseShaderCompiler();
+        if (mShatterProgram == 0) {
+            return false;
+        }
+        mShPosLoc = GLES20.glGetAttribLocation(mShatterProgram, "a_pos");
+        mShCenterLoc = GLES20.glGetAttribLocation(mShatterProgram, "a_center");
+        mShRandLoc = GLES20.glGetAttribLocation(mShatterProgram, "a_rand");
+        mShEdgeLoc = GLES20.glGetAttribLocation(mShatterProgram, "a_edge");
+        mShProjLoc = GLES20.glGetUniformLocation(mShatterProgram, "u_proj");
+        mShResLoc = GLES20.glGetUniformLocation(mShatterProgram, "u_res");
+        mShScreenToTexLoc = GLES20.glGetUniformLocation(mShatterProgram, "u_screen_to_tex");
+        mShTexUnitLoc = GLES20.glGetUniformLocation(mShatterProgram, "u_texture");
+        mShAnchorLoc = GLES20.glGetUniformLocation(mShatterProgram, "u_anchor");
+        mShMinDimLoc = GLES20.glGetUniformLocation(mShatterProgram, "u_min_dim");
+        mShMaxRLoc = GLES20.glGetUniformLocation(mShatterProgram, "u_max_r");
+        mShTLoc = GLES20.glGetUniformLocation(mShatterProgram, "u_t");
+        mShAccentLoc = GLES20.glGetUniformLocation(mShatterProgram, "u_accent");
+
+        GLES20.glUseProgram(mShatterProgram);
+        GLES20.glUniform1i(mShTexUnitLoc, 0);
+        GLES20.glUseProgram(0);
+
+        final float anchorY = powerButtonAnchorY();
+        final float farthest = (float) Math.hypot(mDisplayWidth,
+                Math.max(anchorY, mDisplayHeight - anchorY));
+        final FloatBuffer mesh = buildShatterMesh(mDisplayWidth, anchorY, farthest);
+        GLES20.glGenBuffers(1, mShatterVbo, 0);
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, mShatterVbo[0]);
+        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, mesh.capacity() * 4, mesh,
+                GLES20.GL_STATIC_DRAW);
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0);
+        mShatterVertexCount = mesh.capacity() / SHATTER_STRIDE;
+        return mShatterVbo[0] != 0;
+    }
+
+    private static FloatBuffer buildShatterMesh(float cx, float cy, float farthest) {
+        final int sectors = SHATTER_SECTORS;
+        final int rings = SHATTER_RINGS;
+        final float[] vx = new float[(rings + 1) * sectors];
+        final float[] vy = new float[(rings + 1) * sectors];
+        for (int k = 1; k <= rings; k++) {
+            for (int j = 0; j < sectors; j++) {
+                final boolean outer = k == rings;
+                final float angleJitter = outer ? 0f : (hash01(k, j, 1) - 0.5f) * 0.6f;
+                final float radius = outer ? 1.25f * farthest
+                        : (float) Math.pow((float) k / rings, 1.6f)
+                                * (1f + (hash01(k, j, 2) - 0.5f) * 0.16f) * farthest;
+                final double angle = (j + angleJitter) * 2.0 * Math.PI / sectors;
+                vx[k * sectors + j] = cx + radius * (float) Math.cos(angle);
+                vy[k * sectors + j] = cy + radius * (float) Math.sin(angle);
+            }
+        }
+        final int triangles = sectors * (2 * rings - 1);
+        final FloatBuffer mesh = createNativeFloatBuffer(triangles * 3 * SHATTER_STRIDE);
+        int shard = 0;
+        for (int j = 0; j < sectors; j++) {
+            final int b = sectors + j;
+            final int c = sectors + (j + 1) % sectors;
+            putShard(mesh, cx, cy, vx[b], vy[b], vx[c], vy[c], shard++);
+        }
+        for (int k = 1; k < rings; k++) {
+            for (int j = 0; j < sectors; j++) {
+                final int a = k * sectors + j;
+                final int b = k * sectors + (j + 1) % sectors;
+                final int c = (k + 1) * sectors + (j + 1) % sectors;
+                final int d = (k + 1) * sectors + j;
+                if (hash01(k, j, 3) < 0.5f) {
+                    putShard(mesh, vx[a], vy[a], vx[b], vy[b], vx[c], vy[c], shard++);
+                    putShard(mesh, vx[a], vy[a], vx[c], vy[c], vx[d], vy[d], shard++);
+                } else {
+                    putShard(mesh, vx[a], vy[a], vx[b], vy[b], vx[d], vy[d], shard++);
+                    putShard(mesh, vx[b], vy[b], vx[c], vy[c], vx[d], vy[d], shard++);
+                }
+            }
+        }
+        mesh.position(0);
+        return mesh;
+    }
+
+    private static void putShard(FloatBuffer mesh, float ax, float ay, float bx, float by,
+            float cx, float cy, int shard) {
+        final float mx = (ax + bx + cx) / 3f;
+        final float my = (ay + by + cy) / 3f;
+        final float r0 = hash01(shard, 7, 4);
+        final float r1 = hash01(shard, 11, 5);
+        final float area2 = Math.abs((bx - ax) * (cy - ay) - (by - ay) * (cx - ax));
+        final float ha = area2 / Math.max((float) Math.hypot(cx - bx, cy - by), 0.001f);
+        final float hb = area2 / Math.max((float) Math.hypot(ax - cx, ay - cy), 0.001f);
+        final float hc = area2 / Math.max((float) Math.hypot(bx - ax, by - ay), 0.001f);
+        mesh.put(ax).put(ay).put(mx).put(my).put(r0).put(r1).put(ha).put(0f).put(0f);
+        mesh.put(bx).put(by).put(mx).put(my).put(r0).put(r1).put(0f).put(hb).put(0f);
+        mesh.put(cx).put(cy).put(mx).put(my).put(r0).put(r1).put(0f).put(0f).put(hc);
+    }
+
+    private static float hash01(int a, int b, int c) {
+        int h = a * 73856093 ^ b * 19349663 ^ c * 83492791;
+        h ^= h >>> 13;
+        h *= 0x5bd1e995;
+        h ^= h >>> 15;
+        return (h & 0xFFFFFF) / (float) 0x1000000;
+    }
+
     private void destroyGLShaders() {
         if (mTexProgram != 0) {
             GLES20.glDeleteProgram(mTexProgram);
@@ -546,6 +1316,36 @@ final class ElectronBeam implements ScreenStateAnimator {
             GLES20.glDeleteProgram(mBlackholeProgram);
             mBlackholeProgram = 0;
         }
+        if (mBurnProgram != 0) {
+            GLES20.glDeleteProgram(mBurnProgram);
+            mBurnProgram = 0;
+        }
+        if (mParticleProgram != 0) {
+            GLES20.glDeleteProgram(mParticleProgram);
+            mParticleProgram = 0;
+        }
+        if (mGrainProgram != 0) {
+            GLES20.glDeleteProgram(mGrainProgram);
+            mGrainProgram = 0;
+        }
+        if (mGrainVbo[0] != 0) {
+            GLES20.glDeleteBuffers(1, mGrainVbo, 0);
+            mGrainVbo[0] = 0;
+        }
+        mGrainCount = 0;
+        if (mFxProgram != 0) {
+            GLES20.glDeleteProgram(mFxProgram);
+            mFxProgram = 0;
+        }
+        if (mShatterProgram != 0) {
+            GLES20.glDeleteProgram(mShatterProgram);
+            mShatterProgram = 0;
+        }
+        if (mShatterVbo[0] != 0) {
+            GLES20.glDeleteBuffers(1, mShatterVbo, 0);
+            mShatterVbo[0] = 0;
+        }
+        mShatterVertexCount = 0;
         checkGlErrors("glDeleteProgram");
     }
 
@@ -579,6 +1379,15 @@ final class ElectronBeam implements ScreenStateAnimator {
         mTexProgram = 0;
         mSolidProgram = 0;
         mBlackholeProgram = 0;
+        mBurnProgram = 0;
+        mParticleProgram = 0;
+        mGrainProgram = 0;
+        mGrainVbo[0] = 0;
+        mGrainCount = 0;
+        mFxProgram = 0;
+        mShatterProgram = 0;
+        mShatterVbo[0] = 0;
+        mShatterVertexCount = 0;
         mCreatedResources = false;
     }
 
@@ -673,6 +1482,23 @@ final class ElectronBeam implements ScreenStateAnimator {
                     break;
                 case MODE_BLACKHOLE:
                     drawBlackhole(level);
+                    break;
+                case MODE_BURN:
+                    drawBurn(level);
+                    break;
+                case MODE_PARTICLE:
+                    drawParticle(level);
+                    break;
+                case MODE_SHATTER:
+                    drawShatter(level);
+                    break;
+                case MODE_NEON:
+                case MODE_HALFTONE:
+                case MODE_FLASH:
+                case MODE_THERMAL:
+                case MODE_PEEL:
+                case MODE_RIPPLE:
+                    drawFx(level);
                     break;
             }
 
@@ -835,6 +1661,282 @@ final class ElectronBeam implements ScreenStateAnimator {
         GLES20.glDisableVertexAttribArray(mBhPosLoc);
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, 0);
         GLES20.glUseProgram(0);
+    }
+
+    private static boolean usesPowerButtonAnchor(int mode) {
+        switch (mode) {
+            case MODE_BLACKHOLE:
+            case MODE_BURN:
+            case MODE_PARTICLE:
+            case MODE_SHATTER:
+            case MODE_NEON:
+            case MODE_HALFTONE:
+            case MODE_FLASH:
+            case MODE_THERMAL:
+            case MODE_PEEL:
+            case MODE_RIPPLE:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static boolean usesAccentColor(int mode) {
+        switch (mode) {
+            case MODE_BURN:
+            case MODE_SHATTER:
+            case MODE_NEON:
+            case MODE_HALFTONE:
+            case MODE_FLASH:
+            case MODE_PEEL:
+            case MODE_RIPPLE:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private float powerButtonAnchorY() {
+        return (mPowerButtonY >= 0f)
+                ? mPowerButtonY : mDisplayHeight * (1.0f - DEFAULT_POWER_BUTTON_Y_FRACTION);
+    }
+
+    private void drawBurn(float level) {
+        final float t = 1.0f - Math.max(0.0f, Math.min(1.0f, level));
+        final float front = -0.28f + 1.6f * t;
+        final float brightness = 1.0f - smoothstep(0.92f, 1.0f, t);
+
+        final float anchorX = mDisplayWidth;
+        final float anchorY = powerButtonAnchorY();
+        final float minDim = Math.max(1.0f, Math.min(mDisplayWidth, mDisplayHeight));
+        final float maxDy = Math.max(anchorY, mDisplayHeight - anchorY);
+        final float maxR = Math.max(1.0f, (float) Math.hypot(mDisplayWidth, maxDy) / minDim);
+
+        if (DEBUG) {
+            Slog.d(TAG, "drawBurn: level=" + level + ", front=" + front
+                    + ", brightness=" + brightness);
+        }
+
+        setQuad(mVertexBuffer, 0, 0, mDisplayWidth, mDisplayHeight);
+
+        GLES20.glUseProgram(mBurnProgram);
+        GLES20.glUniformMatrix4fv(mBurnProjLoc, 1, false, mProjMatrix, 0);
+        GLES20.glUniform2f(mBurnResLoc, mDisplayWidth, mDisplayHeight);
+        GLES20.glUniformMatrix4fv(mBurnScreenToTexLoc, 1, false, mScreenToTexMatrix, 0);
+        GLES20.glUniform2f(mBurnAnchorLoc, anchorX, anchorY);
+        GLES20.glUniform1f(mBurnMinDimLoc, minDim);
+        GLES20.glUniform1f(mBurnMaxRLoc, maxR);
+        GLES20.glUniform1f(mBurnFrontLoc, front);
+        GLES20.glUniform1f(mBurnTimeLoc, t * 0.4f);
+        GLES20.glUniform3f(mBurnAccentLoc, Color.red(mAccentColor) / 255f,
+                Color.green(mAccentColor) / 255f, Color.blue(mAccentColor) / 255f);
+        GLES20.glUniform1f(mBurnBrightnessLoc, brightness);
+
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, mTexNames[0]);
+
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0);
+        mVertexBuffer.position(0);
+        GLES20.glEnableVertexAttribArray(mBurnPosLoc);
+        GLES20.glVertexAttribPointer(mBurnPosLoc, 2, GLES20.GL_FLOAT, false, 0, mVertexBuffer);
+
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_FAN, 0, 4);
+
+        GLES20.glDisableVertexAttribArray(mBurnPosLoc);
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, 0);
+        GLES20.glUseProgram(0);
+    }
+
+    private void drawParticle(float level) {
+        final float t = 1.0f - Math.max(0.0f, Math.min(1.0f, level));
+        final float brightness = 1.0f - smoothstep(0.97f, 1.0f, t);
+
+        final float anchorX = mDisplayWidth;
+        final float anchorY = powerButtonAnchorY();
+        final float minDim = Math.max(1.0f, Math.min(mDisplayWidth, mDisplayHeight));
+        final float up = (mDisplayHeight - anchorY) * PARTICLE_TILT_UP;
+        final float down = anchorY * PARTICLE_TILT_DOWN;
+        final float sRange = Math.max(1.0f,
+                (float) Math.hypot(mDisplayWidth, Math.max(up, down)));
+        final float drift = 0.16f * minDim;
+
+        if (DEBUG) {
+            Slog.d(TAG, "drawParticle: level=" + level + ", grain=" + mGrainSize
+                    + ", grains=" + mGrainCount + ", brightness=" + brightness);
+        }
+
+        setQuad(mVertexBuffer, 0, 0, mDisplayWidth, mDisplayHeight);
+
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, mTexNames[0]);
+
+        GLES20.glUseProgram(mParticleProgram);
+        GLES20.glUniformMatrix4fv(mPtProjLoc, 1, false, mProjMatrix, 0);
+        GLES20.glUniform2f(mPtResLoc, mDisplayWidth, mDisplayHeight);
+        GLES20.glUniformMatrix4fv(mPtScreenToTexLoc, 1, false, mScreenToTexMatrix, 0);
+        GLES20.glUniform2f(mPtAnchorLoc, anchorX, anchorY);
+        GLES20.glUniform2f(mPtTiltLoc, PARTICLE_TILT_UP, PARTICLE_TILT_DOWN);
+        GLES20.glUniform1f(mPtSRangeLoc, sRange);
+        GLES20.glUniform1f(mPtGrainLoc, mGrainSize);
+        GLES20.glUniform1f(mPtMinDimLoc, minDim);
+        GLES20.glUniform1f(mPtTLoc, t);
+        GLES20.glUniform1f(mPtBrightnessLoc, brightness);
+
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0);
+        mVertexBuffer.position(0);
+        GLES20.glEnableVertexAttribArray(mPtPosLoc);
+        GLES20.glVertexAttribPointer(mPtPosLoc, 2, GLES20.GL_FLOAT, false, 0, mVertexBuffer);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_FAN, 0, 4);
+        GLES20.glDisableVertexAttribArray(mPtPosLoc);
+
+        if (mGrainCount > 0 && t > 0.0f && brightness > 0.0f) {
+            GLES20.glUseProgram(mGrainProgram);
+            GLES20.glUniformMatrix4fv(mGrProjLoc, 1, false, mProjMatrix, 0);
+            GLES20.glUniform2f(mGrResLoc, mDisplayWidth, mDisplayHeight);
+            GLES20.glUniformMatrix4fv(mGrScreenToTexLoc, 1, false, mScreenToTexMatrix, 0);
+            GLES20.glUniform2f(mGrAnchorLoc, anchorX, anchorY);
+            GLES20.glUniform2f(mGrTiltLoc, PARTICLE_TILT_UP, PARTICLE_TILT_DOWN);
+            GLES20.glUniform1f(mGrSRangeLoc, sRange);
+            GLES20.glUniform1f(mGrGrainLoc, mGrainSize);
+            GLES20.glUniform1f(mGrMinDimLoc, minDim);
+            GLES20.glUniform1f(mGrTLoc, t);
+            GLES20.glUniform1f(mGrLifeLoc, PARTICLE_LIFE);
+            GLES20.glUniform2f(mGrWindLoc, 0.0f, PARTICLE_LIFT);
+            GLES20.glUniform1f(mGrDriftLoc, drift);
+            GLES20.glUniform1f(mGrBrightnessLoc, brightness);
+
+            GLES20.glEnable(GLES20.GL_BLEND);
+            GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA);
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, mGrainVbo[0]);
+            GLES20.glEnableVertexAttribArray(mGrCellLoc);
+            GLES20.glVertexAttribPointer(mGrCellLoc, 2, GLES20.GL_FLOAT, false, 0, 0);
+            GLES20.glDrawArrays(GLES20.GL_POINTS, 0, mGrainCount);
+            GLES20.glDisableVertexAttribArray(mGrCellLoc);
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0);
+            GLES20.glDisable(GLES20.GL_BLEND);
+        }
+
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, 0);
+        GLES20.glUseProgram(0);
+    }
+
+    private float anchorMaxR(float anchorY, float minDim) {
+        final float maxDy = Math.max(anchorY, mDisplayHeight - anchorY);
+        return Math.max(1.0f, (float) Math.hypot(mDisplayWidth, maxDy) / minDim);
+    }
+
+    private void drawFx(float level) {
+        final float t = 1.0f - Math.max(0.0f, Math.min(1.0f, level));
+        final float anchorX = mDisplayWidth;
+        final float anchorY = powerButtonAnchorY();
+        final float minDim = Math.max(1.0f, Math.min(mDisplayWidth, mDisplayHeight));
+
+        if (DEBUG) {
+            Slog.d(TAG, "drawFx: mode=" + mMode + ", level=" + level);
+        }
+
+        setQuad(mVertexBuffer, 0, 0, mDisplayWidth, mDisplayHeight);
+
+        GLES20.glUseProgram(mFxProgram);
+        GLES20.glUniformMatrix4fv(mFxProjLoc, 1, false, mProjMatrix, 0);
+        GLES20.glUniform2f(mFxResLoc, mDisplayWidth, mDisplayHeight);
+        GLES20.glUniformMatrix4fv(mFxScreenToTexLoc, 1, false, mScreenToTexMatrix, 0);
+        GLES20.glUniform2f(mFxAnchorLoc, anchorX, anchorY);
+        GLES20.glUniform1f(mFxMinDimLoc, minDim);
+        GLES20.glUniform1f(mFxMaxRLoc, anchorMaxR(anchorY, minDim));
+        GLES20.glUniform1f(mFxTLoc, t);
+        GLES20.glUniform3f(mFxAccentLoc, Color.red(mAccentColor) / 255f,
+                Color.green(mAccentColor) / 255f, Color.blue(mAccentColor) / 255f);
+        if (mMode == MODE_PEEL) {
+            final float cornerY = anchorY >= mDisplayHeight * 0.5f ? mDisplayHeight : 0f;
+            final float dx = -mDisplayWidth;
+            final float dy = mDisplayHeight - 2f * cornerY;
+            final float span = Math.max(1.0f, (float) Math.hypot(dx, dy));
+            final float radius = Math.max(2.0f, PEEL_RADIUS_FRACTION * minDim);
+            final float start = -2.5f * radius - 1.0f;
+            GLES20.glUniform2f(mFxCornerLoc, mDisplayWidth, cornerY);
+            GLES20.glUniform2f(mFxDirLoc, dx / span, dy / span);
+            GLES20.glUniform1f(mFxRadiusLoc, radius);
+            GLES20.glUniform1f(mFxFrontLoc, start + (span + radius + 1.0f - start) * t);
+        }
+
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, mTexNames[0]);
+
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0);
+        mVertexBuffer.position(0);
+        GLES20.glEnableVertexAttribArray(mFxPosLoc);
+        GLES20.glVertexAttribPointer(mFxPosLoc, 2, GLES20.GL_FLOAT, false, 0, mVertexBuffer);
+
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_FAN, 0, 4);
+
+        GLES20.glDisableVertexAttribArray(mFxPosLoc);
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, 0);
+        GLES20.glUseProgram(0);
+    }
+
+    private void drawShatter(float level) {
+        final float t = 1.0f - Math.max(0.0f, Math.min(1.0f, level));
+        final float anchorY = powerButtonAnchorY();
+        final float minDim = Math.max(1.0f, Math.min(mDisplayWidth, mDisplayHeight));
+
+        if (DEBUG) {
+            Slog.d(TAG, "drawShatter: level=" + level + ", vertices=" + mShatterVertexCount);
+        }
+
+        GLES20.glUseProgram(mShatterProgram);
+        GLES20.glUniformMatrix4fv(mShProjLoc, 1, false, mProjMatrix, 0);
+        GLES20.glUniform2f(mShResLoc, mDisplayWidth, mDisplayHeight);
+        GLES20.glUniformMatrix4fv(mShScreenToTexLoc, 1, false, mScreenToTexMatrix, 0);
+        GLES20.glUniform2f(mShAnchorLoc, mDisplayWidth, anchorY);
+        GLES20.glUniform1f(mShMinDimLoc, minDim);
+        GLES20.glUniform1f(mShMaxRLoc, anchorMaxR(anchorY, minDim));
+        GLES20.glUniform1f(mShTLoc, t);
+        GLES20.glUniform3f(mShAccentLoc, Color.red(mAccentColor) / 255f,
+                Color.green(mAccentColor) / 255f, Color.blue(mAccentColor) / 255f);
+
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, mTexNames[0]);
+
+        final int stride = SHATTER_STRIDE * 4;
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, mShatterVbo[0]);
+        GLES20.glEnableVertexAttribArray(mShPosLoc);
+        GLES20.glVertexAttribPointer(mShPosLoc, 2, GLES20.GL_FLOAT, false, stride, 0);
+        GLES20.glEnableVertexAttribArray(mShCenterLoc);
+        GLES20.glVertexAttribPointer(mShCenterLoc, 2, GLES20.GL_FLOAT, false, stride, 8);
+        GLES20.glEnableVertexAttribArray(mShRandLoc);
+        GLES20.glVertexAttribPointer(mShRandLoc, 2, GLES20.GL_FLOAT, false, stride, 16);
+        GLES20.glEnableVertexAttribArray(mShEdgeLoc);
+        GLES20.glVertexAttribPointer(mShEdgeLoc, 3, GLES20.GL_FLOAT, false, stride, 24);
+
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, mShatterVertexCount);
+
+        GLES20.glDisableVertexAttribArray(mShPosLoc);
+        GLES20.glDisableVertexAttribArray(mShCenterLoc);
+        GLES20.glDisableVertexAttribArray(mShRandLoc);
+        GLES20.glDisableVertexAttribArray(mShEdgeLoc);
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0);
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, 0);
+        GLES20.glUseProgram(0);
+    }
+
+    private int resolveAccentColor(Context context) {
+        if (context == null) {
+            return DEFAULT_ACCENT_COLOR;
+        }
+        try {
+            final ActivityManagerInternal ami =
+                    LocalServices.getService(ActivityManagerInternal.class);
+            final Context userContext = ami != null
+                    ? context.createContextAsUser(UserHandle.of(ami.getCurrentUserId()), 0)
+                    : context;
+            return userContext.getColor(android.R.color.system_accent1_500) | 0xFF000000;
+        } catch (Exception e) {
+            if (DEBUG) {
+                Slog.d(TAG, "Falling back to default accent color", e);
+            }
+            return DEFAULT_ACCENT_COLOR;
+        }
     }
 
     /**
@@ -1483,6 +2585,8 @@ final class ElectronBeam implements ScreenStateAnimator {
         pw.println("  mDisplayHeight=" + mDisplayHeight);
         pw.println("  mSwapAxes=" + mSwapAxes);
         pw.println("  mPowerButtonY=" + mPowerButtonY);
+        pw.println("  mAccentColor=#" + Integer.toHexString(mAccentColor));
+        pw.println("  mGrainCount=" + mGrainCount);
         pw.println("  mSurfaceVisible=" + mSurfaceVisible);
         pw.println("  mSurfaceAlpha=" + mSurfaceAlpha);
     }

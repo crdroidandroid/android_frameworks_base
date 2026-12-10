@@ -453,6 +453,15 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
     static final int SCREEN_OFF_DESATURATE = 4;
     static final int SCREEN_OFF_SHUTTER = 5;
     static final int SCREEN_OFF_BLACKHOLE = 6;
+    static final int SCREEN_OFF_BURN = 7;
+    static final int SCREEN_OFF_PARTICLE = 8;
+    static final int SCREEN_OFF_SHATTER = 9;
+    static final int SCREEN_OFF_NEON = 10;
+    static final int SCREEN_OFF_HALFTONE = 11;
+    static final int SCREEN_OFF_FLASH = 12;
+    static final int SCREEN_OFF_THERMAL = 13;
+    static final int SCREEN_OFF_PEEL = 14;
+    static final int SCREEN_OFF_RIPPLE = 15;
     private int mScreenOffAnimation = SCREEN_OFF_FADE;
 
     // True if this DisplayPowerController has been stopped and should no longer be running.
@@ -1002,6 +1011,15 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
             case SCREEN_OFF_DESATURATE:
             case SCREEN_OFF_SHUTTER:
             case SCREEN_OFF_BLACKHOLE:
+            case SCREEN_OFF_BURN:
+            case SCREEN_OFF_PARTICLE:
+            case SCREEN_OFF_SHATTER:
+            case SCREEN_OFF_NEON:
+            case SCREEN_OFF_HALFTONE:
+            case SCREEN_OFF_FLASH:
+            case SCREEN_OFF_THERMAL:
+            case SCREEN_OFF_PEEL:
+            case SCREEN_OFF_RIPPLE:
                 return style;
             default:
                 return SCREEN_OFF_FADE;
@@ -1072,6 +1090,24 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
                     return ScreenStateAnimator.MODE_SHUTTER;
                 case SCREEN_OFF_BLACKHOLE:
                     return ScreenStateAnimator.MODE_BLACKHOLE;
+                case SCREEN_OFF_BURN:
+                    return ScreenStateAnimator.MODE_BURN;
+                case SCREEN_OFF_PARTICLE:
+                    return ScreenStateAnimator.MODE_PARTICLE;
+                case SCREEN_OFF_SHATTER:
+                    return ScreenStateAnimator.MODE_SHATTER;
+                case SCREEN_OFF_NEON:
+                    return ScreenStateAnimator.MODE_NEON;
+                case SCREEN_OFF_HALFTONE:
+                    return ScreenStateAnimator.MODE_HALFTONE;
+                case SCREEN_OFF_FLASH:
+                    return ScreenStateAnimator.MODE_FLASH;
+                case SCREEN_OFF_THERMAL:
+                    return ScreenStateAnimator.MODE_THERMAL;
+                case SCREEN_OFF_PEEL:
+                    return ScreenStateAnimator.MODE_PEEL;
+                case SCREEN_OFF_RIPPLE:
+                    return ScreenStateAnimator.MODE_RIPPLE;
                 default:
                     return ScreenStateAnimator.MODE_FADE;
             }
