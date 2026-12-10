@@ -7727,6 +7727,15 @@ public final class Settings {
          * 4 = Desaturate (ElectronBeam)
          * 5 = Shutter (ElectronBeam)
          * 6 = Blackhole (ElectronBeam)
+         * 7 = Burn (ElectronBeam)
+         * 8 = Particle (ElectronBeam)
+         * 9 = Shatter (ElectronBeam)
+         * 10 = Neon (ElectronBeam)
+         * 11 = Halftone (ElectronBeam)
+         * 12 = Flash (ElectronBeam)
+         * 13 = Thermal (ElectronBeam)
+         * 14 = Peel (ElectronBeam)
+         * 15 = Ripple (ElectronBeam)
          * @hide
          */
         public static final String SCREEN_OFF_ANIMATION = "screen_off_animation";
