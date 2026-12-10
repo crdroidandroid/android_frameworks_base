@@ -196,6 +196,7 @@
     <string name="usage_data_weekly">שימוש השבוע</string>
     <string name="usage_data_default_suffix">נתונים</string>
     <string name="usage_wifi_default_suffix">Wi-Fi</string>
+    <string name="usage_data_open_settings_a11y_action">Open data usage settings</string>
     <!-- Kill button in notification guts -->
     <string name="force_stop_dlg_title">לאלץ עצירה?</string>
     <string name="force_stop_dlg_text">אם תיכפה עצירת יישום, ייתכן שהוא לא יפעל כהלכה.</string>
