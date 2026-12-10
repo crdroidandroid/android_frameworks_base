@@ -196,6 +196,7 @@
     <string name="usage_data_weekly">이번 주에 사용됨</string>
     <string name="usage_data_default_suffix">데이터</string>
     <string name="usage_wifi_default_suffix">와이파이</string>
+    <string name="usage_data_open_settings_a11y_action">Open data usage settings</string>
     <!-- Kill button in notification guts -->
     <string name="force_stop_dlg_title">강제 종료하시겠습니까?</string>
     <string name="force_stop_dlg_text">앱을 강제로 종료하면 문제가 발생할 수 있습니다.</string>
