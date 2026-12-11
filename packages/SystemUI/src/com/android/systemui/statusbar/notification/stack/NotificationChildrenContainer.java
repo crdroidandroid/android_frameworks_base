@@ -367,6 +367,9 @@ public class NotificationChildrenContainer extends ViewGroup
 
         row.setContentTransformationAmount(0, false /* isLastChild */);
         row.setNotificationFaded(mContainingNotificationIsFaded);
+        if (mContainingNotification != null) {
+            row.setBlurRegionSuppressed(mContainingNotification.isBlurRegionSuppressed());
+        }
 
         // It doesn't make sense to keep old animations around, lets cancel them!
         ExpandableViewState viewState = row.getViewState();
