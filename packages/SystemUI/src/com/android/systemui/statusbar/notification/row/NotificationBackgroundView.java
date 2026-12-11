@@ -593,6 +593,10 @@ public class NotificationBackgroundView extends View implements Dumpable,
         updateBlurAlpha();
     }
 
+    public boolean isBlurRegionSuppressed() {
+        return mBlurRegionSuppressed;
+    }
+
     /** Drops the blur region without tearing down the drawable; blur regions ignore ancestor alpha. */
     public void setBlurRegionSuppressed(boolean suppressed) {
         if (mBlurRegionSuppressed == suppressed) {

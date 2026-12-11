@@ -18,7 +18,6 @@ package com.android.systemui.window.data.repository
 
 import android.app.ActivityManager
 import android.content.Context
-import android.database.ContentObserver
 import android.os.SystemProperties
 import android.os.UserHandle
 import android.provider.Settings
@@ -27,6 +26,7 @@ import com.android.systemui.common.coroutine.ChannelExt.trySendWithFailureLoggin
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Main
+import com.android.systemui.shared.settings.data.repository.SecureSettingsRepository
 import com.android.systemui.utils.coroutines.flow.conflatedCallbackFlow
 import com.android.systemui.window.data.repository.WindowRootViewBlurRepository.Companion.isDisableBlurSysPropSet
 import java.util.concurrent.Executor
@@ -81,6 +81,7 @@ constructor(
     @Main private val executor: Executor,
     @Application private val scope: CoroutineScope,
     @Application private val context: Context,
+    private val secureSettingsRepository: SecureSettingsRepository,
 ) : WindowRootViewBlurRepository {
 
     override val trackingShadeMotion = MutableStateFlow(false)
@@ -107,70 +108,26 @@ constructor(
             .stateIn(scope, SharingStarted.Eagerly, false)
 
     override val isTranslucentSupported: StateFlow<Boolean> =
-        conflatedCallbackFlow {
-            val sendUpdate = {
-                trySendWithFailureLogging(
-                    isTranslucentEnabled(),
-                    TAG,
-                    "unable to send notificationRowTransparency state change",
-                )
-            }
-            val observer =
-                object : ContentObserver(null) {
-                    override fun onChange(selfChange: Boolean) = sendUpdate()
-                }
-            val resolver = context.contentResolver
-            resolver.registerContentObserver(
-                Settings.Secure.getUriFor(Settings.Secure.NOTIFICATION_ROW_TRANSPARENCY),
-                true,
-                observer,
-            )
-            sendUpdate()
-            awaitClose { resolver.unregisterContentObserver(observer) }
-        }
-        .stateIn(scope, SharingStarted.WhileSubscribed(), isTranslucentEnabled())
+        translucencySetting(Settings.Secure.NOTIFICATION_ROW_TRANSPARENCY)
 
     override val isLockscreenTranslucentSupported: StateFlow<Boolean> =
-        conflatedCallbackFlow {
-            val sendUpdate = {
-                trySendWithFailureLogging(
-                    isLockscreenTranslucentEnabled(),
-                    TAG,
-                    "unable to send notificationRowTransparency lockscreen state change",
-                )
-            }
-            val observer =
-                object : ContentObserver(null) {
-                    override fun onChange(selfChange: Boolean) = sendUpdate()
-                }
-            val resolver = context.contentResolver
-            resolver.registerContentObserver(
-                Settings.Secure.getUriFor(
-                    Settings.Secure.NOTIFICATION_ROW_TRANSPARENCY_LOCKSCREEN,
-                ),
-                true,
-                observer,
-            )
-            sendUpdate()
-            awaitClose { resolver.unregisterContentObserver(observer) }
-        }
-        .stateIn(scope, SharingStarted.WhileSubscribed(), isLockscreenTranslucentEnabled())
+        translucencySetting(Settings.Secure.NOTIFICATION_ROW_TRANSPARENCY_LOCKSCREEN)
 
     override var blurAppliedListener: BlurAppliedListener? = null
 
-    private fun isTranslucentEnabled(): Boolean =
-        Settings.Secure.getIntForUser(
-            context.contentResolver,
-            Settings.Secure.NOTIFICATION_ROW_TRANSPARENCY,
-            1,
-            UserHandle.USER_CURRENT,
-        ) == 1
-
-    private fun isLockscreenTranslucentEnabled(): Boolean =
-        Settings.Secure.getIntForUser(
-            context.contentResolver,
-            Settings.Secure.NOTIFICATION_ROW_TRANSPARENCY_LOCKSCREEN,
-            1, UserHandle.USER_CURRENT) == 1
+    private fun translucencySetting(name: String): StateFlow<Boolean> =
+        secureSettingsRepository
+            .boolSetting(name, true)
+            .stateIn(
+                scope,
+                SharingStarted.Eagerly,
+                Settings.Secure.getIntForUser(
+                    context.contentResolver,
+                    name,
+                    1,
+                    UserHandle.USER_CURRENT,
+                ) != 0,
+            )
 
     private fun isBlurAllowed(): Boolean {
         return ActivityManager.isHighEndGfx() && !isDisableBlurSysPropSet()

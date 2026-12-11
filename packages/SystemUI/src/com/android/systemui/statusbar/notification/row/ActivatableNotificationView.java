@@ -914,6 +914,10 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
         mBackgroundNormal.setBlurRegionSuppressed(suppressed);
     }
 
+    public boolean isBlurRegionSuppressed() {
+        return mBackgroundNormal.isBlurRegionSuppressed();
+    }
+
     /**
      * Whether this row is displayed over the unoccluded lockscreen. Returns false on the
      * locked shade.
