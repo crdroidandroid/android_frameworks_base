@@ -73,7 +73,7 @@ private fun mockCameraManager(): CameraManager {
     doAnswer { invocation: InvocationOnMock ->
             val cb = invocation.getArgument<CameraManager.TorchCallback>(1)
             val newlyAdded = callbacks.add(cb)
-            if (newlyAdded) {
+            if (newlyAdded && cameraId in cameraManager.cameraIdList) {
                 cb.onTorchModeChanged(cameraId, enabled)
             }
             Unit

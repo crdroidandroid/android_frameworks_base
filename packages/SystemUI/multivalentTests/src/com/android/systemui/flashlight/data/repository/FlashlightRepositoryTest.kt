@@ -48,6 +48,8 @@ import org.mockito.Mockito
 import org.mockito.Mockito.never
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
+import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.whenever
 
 @MediumTest
 @EnableFlags(com.android.systemui.Flags.FLAG_FLASHLIGHT_STRENGTH)
@@ -551,9 +553,30 @@ class FlashlightRepositoryTest : SysuiTestCase() {
         }
 
     @Test
-    fun initiallyFailLoadingThenFlashlightBecomesAvailable_afterCooldown_userEnables_connectsAndEnables() =
+    fun emptyCameraListAtBoot_torchReadyDuringCooldown_recovers() =
         kosmos.runTest {
-            injectCameraCharacteristics(false, CameraCharacteristics.LENS_FACING_BACK)
+            doReturn(emptyArray<String>()).whenever(cameraManager).cameraIdList
+            val state by collectLastValue(underTest.state)
+            startFlashlightRepository(true)
+
+            assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
+
+            advanceTimeBy(INITIAL_RECONNECT_COOLDOWN / 2)
+            doReturn(arrayOf(DEFAULT_ID)).whenever(cameraManager).cameraIdList
+            injectCameraCharacteristics()
+            assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
+
+            advanceTimeBy(INITIAL_RECONNECT_COOLDOWN / 2)
+            assertThat(state)
+                .isEqualTo(
+                    FlashlightModel.Available.Level(false, DEFAULT_DEFAULT_LEVEL, DEFAULT_MAX_LEVEL)
+                )
+        }
+
+    @Test
+    fun cameraAppearsWithoutTorchCallback_retriesAndUserCanEnable() =
+        kosmos.runTest {
+            doReturn(emptyArray<String>()).whenever(cameraManager).cameraIdList
 
             val state by collectLastValue(underTest.state)
 
@@ -561,9 +584,12 @@ class FlashlightRepositoryTest : SysuiTestCase() {
 
             assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
 
-            injectCameraCharacteristics(true, CameraCharacteristics.LENS_FACING_BACK)
-            advanceTimeBy(RECONNECT_COOLDOWN.inWholeMilliseconds + 1000)
-            assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
+            doReturn(arrayOf(DEFAULT_ID)).whenever(cameraManager).cameraIdList
+            advanceTimeBy(INITIAL_RECONNECT_COOLDOWN)
+            assertThat(state)
+                .isEqualTo(
+                    FlashlightModel.Available.Level(false, DEFAULT_DEFAULT_LEVEL, DEFAULT_MAX_LEVEL)
+                )
 
             underTest.setEnabled(true)
 
@@ -574,7 +600,7 @@ class FlashlightRepositoryTest : SysuiTestCase() {
         }
 
     @Test
-    fun initiallyFailLoadingThenFlashlightBecomesAvailable_afterCooldown_userSetsLevel_connectsAndSetLevel() =
+    fun flashlightFoundOnRetry_userCanSetLevel() =
         kosmos.runTest {
             injectCameraCharacteristics(false, CameraCharacteristics.LENS_FACING_BACK)
 
@@ -585,9 +611,12 @@ class FlashlightRepositoryTest : SysuiTestCase() {
             assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
 
             injectCameraCharacteristics(true, CameraCharacteristics.LENS_FACING_BACK)
-            advanceTimeBy(RECONNECT_COOLDOWN.inWholeMilliseconds + 1000)
+            advanceTimeBy(INITIAL_RECONNECT_COOLDOWN)
 
-            assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
+            assertThat(state)
+                .isEqualTo(
+                    FlashlightModel.Available.Level(false, DEFAULT_DEFAULT_LEVEL, DEFAULT_MAX_LEVEL)
+                )
 
             underTest.setLevel(BASE_TORCH_LEVEL)
 
@@ -598,7 +627,7 @@ class FlashlightRepositoryTest : SysuiTestCase() {
         }
 
     @Test
-    fun initiallyFailLoadingThenFlashlightBecomesAvailable_afterCooldown_torchModeEnabledCallbackFromSystem_connectsAndSetLevel() =
+    fun torchReadyDuringCooldownAfterStartupRetries_recovers() =
         kosmos.runTest {
             injectCameraCharacteristics(false, CameraCharacteristics.LENS_FACING_BACK)
 
@@ -608,12 +637,13 @@ class FlashlightRepositoryTest : SysuiTestCase() {
 
             assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
 
-            advanceTimeBy(RECONNECT_COOLDOWN.inWholeMilliseconds + 1000)
+            advanceTimeBy(STARTUP_RETRY_DURATION)
             runCurrent()
 
             injectCameraCharacteristics(true, CameraCharacteristics.LENS_FACING_BACK)
-            runCurrent()
+            assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
 
+            advanceTimeBy(MAX_RECONNECT_COOLDOWN)
             assertThat(state)
                 .isEqualTo(
                     FlashlightModel.Available.Level(false, DEFAULT_DEFAULT_LEVEL, DEFAULT_MAX_LEVEL)
@@ -621,7 +651,7 @@ class FlashlightRepositoryTest : SysuiTestCase() {
         }
 
     @Test
-    fun initiallyFailLoadingThenFlashlightBecomesAvailable_beforeCooldown_userSetsLevel_doesNotConnect() =
+    fun userSetsLevelDuringCooldown_doesNotTurnOnTorch() =
         kosmos.runTest {
             injectCameraCharacteristics(false, CameraCharacteristics.LENS_FACING_BACK)
 
@@ -632,11 +662,17 @@ class FlashlightRepositoryTest : SysuiTestCase() {
             assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
 
             injectCameraCharacteristics(true, CameraCharacteristics.LENS_FACING_BACK)
-            advanceTimeBy(RECONNECT_COOLDOWN.inWholeMilliseconds - 1000)
+            advanceTimeBy(INITIAL_RECONNECT_COOLDOWN / 2)
 
             underTest.setLevel(BASE_TORCH_LEVEL)
 
             assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
+
+            advanceTimeBy(INITIAL_RECONNECT_COOLDOWN / 2)
+            assertThat(state)
+                .isEqualTo(
+                    FlashlightModel.Available.Level(false, DEFAULT_DEFAULT_LEVEL, DEFAULT_MAX_LEVEL)
+                )
         }
 
     @Test
@@ -709,7 +745,9 @@ class FlashlightRepositoryTest : SysuiTestCase() {
         private const val DEFAULT_DEFAULT_LEVEL = 21
         private const val DEFAULT_MAX_LEVEL = 45
         private const val DEFAULT_ID = "ID"
-        private val RECONNECT_COOLDOWN = 30.seconds
+        private val INITIAL_RECONNECT_COOLDOWN = 2.seconds
+        private val STARTUP_RETRY_DURATION = 62.seconds
+        private val MAX_RECONNECT_COOLDOWN = 30.seconds
         private val USER_INFOS =
             listOf(
                 UserInfo(/* id= */ 100, /* name= */ "First user", /* flags= */ 0),
