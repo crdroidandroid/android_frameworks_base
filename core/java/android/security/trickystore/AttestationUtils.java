@@ -452,41 +452,23 @@ public final class AttestationUtils {
     }
 
     public static int getAttestVersion() {
-        // Keybox leaves are KeyMint-shaped; report a modern version, but cap at
-        // KeyMint 3.0 since a v400+ leaf must carry a build-matching module hash
-        // that a spoofed device cannot reproduce.
         final int halVersion = getKeyMintAidlVersion();
-        int version = halVersion > 0 ? halVersion * 100 : getSdkAttestVersion();
-        return Math.max(100, Math.min(version, 300));
+        if (halVersion > 0) {
+            // KeyMint AIDL backend. Keybox leaves are KeyMint-shaped; cap at 3.0
+            // since a v400+ leaf needs a build-matching module hash a spoofed
+            // device cannot reproduce.
+            return Math.max(100, Math.min(halVersion * 100, 300));
+        }
+        // Legacy Keymaster HIDL backend (no KeyMint AIDL HAL): report its
+        // pre-KeyMint attestation version so the key is read as Keymaster, not a
+        // modern KeyMint whose crypto contract (MGF1 digests, etc.) the TEE
+        // cannot honour.
+        return 4;
     }
 
     public static int getKeymasterVersion() {
         int attestVersion = getAttestVersion();
         return attestVersion == 4 ? 41 : attestVersion;
-    }
-
-    private static int getSdkAttestVersion() {
-        return apiLevelToAttestVersion(Build.VERSION.SDK_INT);
-    }
-
-    private static int apiLevelToAttestVersion(int apiLevel) {
-        switch (apiLevel) {
-            case 29:
-            case 30:
-                return 4;
-            case 31:
-            case 32:
-                return 100;
-            case 33:
-                return 200;
-            case 34:
-            case 35:
-                return 300;
-            case 36:
-                return 400;
-            default:
-                return apiLevel >= 37 ? 500 : 400;
-        }
     }
 
     private static int getKeyMintAidlVersion() {
