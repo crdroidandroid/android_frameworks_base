@@ -196,7 +196,7 @@
     <string name="usage_data_weekly">usado esta semana</string>
     <string name="usage_data_default_suffix">Datos</string>
     <string name="usage_wifi_default_suffix">Wi-Fi</string>
-    <string name="usage_data_open_settings_a11y_action">Open data usage settings</string>
+    <string name="usage_data_open_settings_a11y_action">Abrir ajustes de uso de datos</string>
     <!-- Kill button in notification guts -->
     <string name="force_stop_dlg_title">¿Forzar Finalización?</string>
     <string name="force_stop_dlg_text">Si se finaliza una aplicación, es posible que no funcione correctamente.</string>
