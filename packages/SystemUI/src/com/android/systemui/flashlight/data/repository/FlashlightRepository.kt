@@ -37,12 +37,12 @@ import com.android.systemui.util.println
 import com.android.systemui.utils.coroutines.flow.conflatedCallbackFlow
 import java.io.PrintWriter
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
@@ -56,6 +56,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -114,7 +116,13 @@ constructor(
 
     private val flashlightInfo = MutableStateFlow<FlashlightInfo>(FlashlightInfo.NotSupported)
 
-    private var canAttemptReconnect = AtomicBoolean(true)
+    private val discoveryMutex = Mutex()
+
+    // Guarded by discoveryMutex.
+    private val startupRetryDelays =
+        ArrayDeque(listOf(2.seconds, 5.seconds, 10.seconds, 15.seconds, MAX_RECONNECT_COOLDOWN))
+    private var reconnectJob: Job? = null
+    private var torchReadyDuringCooldown = false
 
     private var _deviceSupportsFlashlight = false
 
@@ -145,52 +153,62 @@ constructor(
 
     /**
      * Does nothing if already loaded successfully or not supported. Emits
-     * [FlashlightInfo.Supported.ErrorLoading] if flashlight is supported but cannot be loaded
+     * [FlashlightInfo.Supported.ErrorLoading] if flashlight is supported but cannot be loaded.
+     * Torch-ready callbacks can request another attempt even while a cooldown is in progress.
      *
      * @return flashlight info loaded
      */
-    private suspend fun connectToCameraLoadFlashlightInfo(): Boolean =
-        when (flashlightInfo.value) {
-            is FlashlightInfo.NotSupported -> false
-            is FlashlightInfo.Supported.LoadedSuccessfully -> true
-            is FlashlightInfo.Supported.Initial,
-            FlashlightInfo.Supported.ErrorLoading -> {
-                if (canAttemptReconnect.getAndSet(false)) {
-                    updateReconnect()
-                    var foundCamera: Boolean
-                    try {
-                        foundCamera = loadFlashlightInfo() != null
-                    } catch (exception: Exception) {
-                        foundCamera = false
-                        logger.w("Could not find a camera: ${exception.message}")
+    private suspend fun connectToCameraLoadFlashlightInfo(
+        retryAfterCooldown: Boolean = false
+    ): Boolean =
+        discoveryMutex.withLock {
+            when (flashlightInfo.value) {
+                is FlashlightInfo.NotSupported -> false
+                is FlashlightInfo.Supported.LoadedSuccessfully -> true
+                is FlashlightInfo.Supported.Initial,
+                FlashlightInfo.Supported.ErrorLoading -> {
+                    if (reconnectJob == null) {
+                        tryLoadFlashlightInfoLocked()
+                    } else {
+                        if (retryAfterCooldown) {
+                            torchReadyDuringCooldown = true
+                        }
+                        false
                     }
-                    if (!foundCamera) {
-                        flashlightInfo.emit(FlashlightInfo.Supported.ErrorLoading)
-                    }
-                    foundCamera
-                } else {
-                    logger.d(
-                        "Need to wait for ${RECONNECT_COOLDOWN.inWholeSeconds} seconds from" +
-                            " last attempt before trying to reconnect."
-                    )
-                    false
                 }
             }
         }
 
-    /** Prevent reconnect attempts until [RECONNECT_COOLDOWN] later. */
-    private fun updateReconnect() {
-        bgScope.launch {
-            delay(RECONNECT_COOLDOWN)
-            RECONNECT_COOLDOWN = when (RECONNECT_COOLDOWN) {
-                2.seconds -> 5.seconds
-                5.seconds -> 10.seconds
-                10.seconds -> 15.seconds
-                15.seconds -> 30.seconds
-                else -> RECONNECT_COOLDOWN
+    private fun tryLoadFlashlightInfoLocked(): Boolean {
+        val foundCamera =
+            try {
+                loadFlashlightInfo() != null
+            } catch (exception: Exception) {
+                logger.w("Could not find a camera: ${exception.message}")
+                false
             }
-            canAttemptReconnect.set(true)
+        if (!foundCamera) {
+            flashlightInfo.value = FlashlightInfo.Supported.ErrorLoading
+            scheduleReconnectLocked()
         }
+        return foundCamera
+    }
+
+    private fun scheduleReconnectLocked() {
+        // Retry startup discovery even without a callback. After the startup retries, keep a
+        // cooldown but only retry if CameraManager reports that the torch is ready.
+        val startupDelay = startupRetryDelays.removeFirstOrNull()
+        reconnectJob =
+            bgScope.launch {
+                delay(startupDelay ?: MAX_RECONNECT_COOLDOWN)
+                discoveryMutex.withLock {
+                    reconnectJob = null
+                    if (startupDelay != null || torchReadyDuringCooldown) {
+                        torchReadyDuringCooldown = false
+                        tryLoadFlashlightInfoLocked()
+                    }
+                }
+            }
     }
 
     /**
@@ -203,7 +221,7 @@ constructor(
      * @return the id of a connected camera that has flashlight, or null if none connected.
      * @throws CameraAccessException if the camera device have been disconnected
      */
-    private suspend fun loadFlashlightInfo(): String? {
+    private fun loadFlashlightInfo(): String? {
         val ids = cameraManager.cameraIdList
 
         fun isBackFlashCamera(id: String): Boolean {
@@ -232,9 +250,8 @@ constructor(
             if (default != null) {
                 defaultEnabledLevelForUser[currentUserId] = default
             }
-            flashlightInfo.emit(
+            flashlightInfo.value =
                 FlashlightInfo.Supported.LoadedSuccessfully(selectedId, default, max)
-            )
         }
 
         return selectedId
@@ -331,7 +348,7 @@ constructor(
         val callbackFromSystem =
             object : TorchCallback() {
                 override fun onTorchModeChanged(camId: String, enabled: Boolean) {
-                    bgScope.launch { connectToCameraLoadFlashlightInfo() }
+                    bgScope.launch { connectToCameraLoadFlashlightInfo(retryAfterCooldown = true) }
                 }
             }
         trySend(FlashlightModel.Unavailable.Temporarily.NotFound)
@@ -478,7 +495,7 @@ constructor(
 
     private companion object {
         private const val BASE_TORCH_LEVEL = 1
-        private var RECONNECT_COOLDOWN = 2.seconds
+        private val MAX_RECONNECT_COOLDOWN = 30.seconds
         private val RECONNECT_TIMEOUT = 2.seconds
     }
 }
