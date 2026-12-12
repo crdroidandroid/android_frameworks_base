@@ -47,13 +47,18 @@ constructor(private val squeezeEffectRepository: SqueezeEffectRepository) {
                         PowerButtonSemantics.START_SQUEEZE_WITH_RUMBLE
                     isEnabled && isPowerButtonPressedAsSingleGesture && !useInitialRumble ->
                         PowerButtonSemantics.START_SQUEEZE_WITHOUT_RUMBLE
-                    !isEnabled && isPowerButtonPressedAsSingleGesture && isPowerButtonLongPressed ->
+                    !isEnabled &&
+                        isPowerButtonPressedAsSingleGesture &&
+                        isPowerButtonLongPressed &&
+                        squeezeEffectRepository.isAssistantGesture() ->
                         PowerButtonSemantics.PLAY_DEFAULT_ASSISTANT_HAPTICS
                     else -> null
                 }
             }
             .filterNotNull()
             .distinctUntilChanged()
+
+    fun isAssistantGesture(): Boolean = squeezeEffectRepository.isAssistantGesture()
 
     fun getLppInvocationEffectInitialDelayMillis(): Long {
         return squeezeEffectRepository.getLppInvocationEffectInitialDelayMillis()

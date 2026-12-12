@@ -550,6 +550,8 @@ public class PhoneWindowManager implements WindowManagerPolicy {
     // handler thread.  We'll need to resolve this someday by teaching the input dispatcher
     // to hold wakelocks during dispatch and eliminating the critical path.
     volatile boolean mPowerKeyHandled;
+    private boolean mPowerLongPressEffectActive;
+    private int mPowerLongPressEffectType;
     volatile boolean mBackKeyHandled;
     volatile boolean mEndCallKeyHandled;
     volatile boolean mPowerButtonLaunchGestureTriggered;
@@ -1742,6 +1744,13 @@ public class PhoneWindowManager implements WindowManagerPolicy {
             return 2;
         }
         return 1;
+    }
+
+    private boolean hasPowerLongPressEffect(int behavior) {
+        return behavior != LONG_PRESS_POWER_NOTHING
+                && behavior != LONG_PRESS_POWER_ASSISTANT
+                && behavior != LONG_PRESS_POWER_TORCH
+                && behavior != LONG_PRESS_POWER_HIDE_POCKET_LOCK;
     }
 
     private void powerLongPress(long eventTime) {
@@ -3252,7 +3261,8 @@ public class PhoneWindowManager implements WindowManagerPolicy {
 
         @Override
         public long getLongPressTimeoutMs() {
-            if (getResolvedLongPressOnPowerBehavior() == LONG_PRESS_POWER_ASSISTANT) {
+            final int behavior = getResolvedLongPressOnPowerBehavior();
+            if (behavior == LONG_PRESS_POWER_ASSISTANT || hasPowerLongPressEffect(behavior)) {
                 return mLongPressOnPowerAssistantTimeoutMs;
             } else {
                 return super.getLongPressTimeoutMs();
@@ -3274,8 +3284,40 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                         KeyGestureEvent.KEY_GESTURE_TYPE_LAUNCH_ASSISTANT, event);
                 return;
             }
+            notifyPowerLongPressEffect(event);
             if (event.getAction() == ACTION_COMPLETE) {
                 powerLongPress(event.getStartTime());
+            }
+        }
+
+        private void notifyPowerLongPressEffect(@NonNull SingleKeyGestureEvent event) {
+            if (event.getAction() == ACTION_START) {
+                final int behavior = getResolvedLongPressOnPowerBehavior();
+                mPowerLongPressEffectActive = hasPowerLongPressEffect(behavior)
+                        && !mSingleKeyGestureDetector.beganFromNonInteractive();
+                mPowerLongPressEffectType = behavior == LONG_PRESS_POWER_GLOBAL_ACTIONS
+                        ? KeyGestureEvent.KEY_GESTURE_TYPE_GLOBAL_ACTIONS
+                        : KeyGestureEvent.KEY_GESTURE_TYPE_UNSPECIFIED;
+            }
+            if (!mPowerLongPressEffectActive) {
+                return;
+            }
+            int flags = KeyGestureEvent.FLAG_LONG_PRESS;
+            if (event.getAction() == ACTION_CANCEL) {
+                flags |= KeyGestureEvent.FLAG_CANCELLED;
+            }
+            mInputManagerInternal.notifyKeyGesture(new KeyGestureEvent.Builder()
+                    .setKeycodes(new int[]{event.getKeyCode()})
+                    .setDeviceId(event.getDeviceId())
+                    .setKeyGestureType(mPowerLongPressEffectType)
+                    .setFlags(flags)
+                    .setAction(event.getAction() == ACTION_START
+                            ? KeyGestureEvent.ACTION_GESTURE_START
+                            : KeyGestureEvent.ACTION_GESTURE_COMPLETE)
+                    .setDisplayId(event.getDisplayId())
+                    .build());
+            if (event.getAction() != ACTION_START) {
+                mPowerLongPressEffectActive = false;
             }
         }
 
