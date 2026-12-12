@@ -22,6 +22,7 @@ import android.content.Context
 import android.hardware.input.InputManager
 import android.hardware.input.KeyGestureEvent
 import android.os.Bundle
+import android.provider.Settings
 import android.provider.Settings.Global.POWER_BUTTON_LONG_PRESS_DURATION_MS
 import android.view.KeyEvent
 import com.android.internal.annotations.VisibleForTesting
@@ -30,6 +31,7 @@ import com.android.systemui.common.coroutine.ChannelExt.trySendWithFailureLoggin
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Background
+import com.android.systemui.shared.settings.data.repository.SystemSettingsRepository
 import com.android.systemui.shared.system.TaskStackChangeListener
 import com.android.systemui.shared.system.TaskStackChangeListeners
 import com.android.systemui.topwindoweffects.data.repository.InvocationEffectPreferencesImpl.Companion.DEFAULT_INVOCATION_EFFECT_ENABLED_BY_ASSISTANT_PREFERENCE
@@ -69,6 +71,7 @@ constructor(
     private val preferences: InvocationEffectPreferences,
     private val taskStackChangeListeners: TaskStackChangeListeners,
     private val activityManager: ActivityManager,
+    systemSettingsRepository: SystemSettingsRepository,
 ) :
     SqueezeEffectRepository,
     InvocationEffectSetUiHintsHandler,
@@ -233,8 +236,13 @@ constructor(
             preferences.isInvocationEffectEnabledByAssistant,
             lockTaskMode,
             _isAssistantGesture,
-        ) { invocationEnabledByAssistant, lockTaskMode, isAssistantGesture ->
-            (invocationEnabledByAssistant || !isAssistantGesture) &&
+            systemSettingsRepository.boolSetting(
+                Settings.System.POWER_LONG_PRESS_SQUEEZE,
+                defaultValue = true,
+            ),
+        ) { invocationEnabledByAssistant, lockTaskMode, isAssistantGesture, isSqueezeEnabled ->
+            isSqueezeEnabled &&
+                (invocationEnabledByAssistant || !isAssistantGesture) &&
                 lockTaskMode == ActivityManager.LOCK_TASK_MODE_NONE
         }
 

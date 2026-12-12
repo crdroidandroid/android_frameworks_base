@@ -30,6 +30,7 @@ import com.android.systemui.kosmos.collectLastValue
 import com.android.systemui.kosmos.runTest
 import com.android.systemui.kosmos.testScope
 import com.android.systemui.kosmos.useUnconfinedTestDispatcher
+import com.android.systemui.shared.settings.data.repository.FakeSystemSettingsRepository
 import com.android.systemui.shared.system.TaskStackChangeListeners
 import com.android.systemui.testKosmos
 import com.android.systemui.topwindoweffects.data.repository.InvocationEffectPreferencesImpl.Companion.DEFAULT_INVOCATION_EFFECT_ENABLED_BY_ASSISTANT_PREFERENCE
@@ -82,6 +83,7 @@ class SqueezeEffectRepositoryTest : SysuiTestCase() {
                 preferences = fakeInvocationEffectPreferences,
                 taskStackChangeListeners = taskStackChangeListenersMock,
                 activityManager = am,
+                systemSettingsRepository = FakeSystemSettingsRepository(),
             )
         }
 
