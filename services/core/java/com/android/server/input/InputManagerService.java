@@ -4251,6 +4251,11 @@ public class InputManagerService extends IInputManager.Stub
         }
 
         @Override
+        public void notifyKeyGesture(@NonNull KeyGestureEvent event) {
+            mKeyGestureController.notifyKeyGesture(event);
+        }
+
+        @Override
         public void setAccessibilityPointerIconScaleFactor(int displayId, float scaleFactor) {
             InputManagerService.this.setAccessibilityPointerIconScaleFactor(displayId, scaleFactor);
         }

@@ -270,6 +270,11 @@ public abstract class InputManagerInternal {
     public abstract void handleKeyGestureInKeyGestureController(@NonNull KeyGestureEvent event);
 
     /**
+     * Notify key gesture listeners about an event without dispatching it to handlers.
+     */
+    public abstract void notifyKeyGesture(@NonNull KeyGestureEvent event);
+
+    /**
      * Sets the magnification scale factor for pointer icons.
      *
      * @param displayId   the ID of the display where the new scale factor is applied.
