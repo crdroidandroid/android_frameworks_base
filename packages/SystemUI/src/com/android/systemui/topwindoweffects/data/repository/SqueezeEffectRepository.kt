@@ -37,6 +37,8 @@ interface SqueezeEffectRepository {
 
     val gestureProgress: Flow<GestureProgress>
 
+    fun isAssistantGesture(): Boolean = true
+
     fun getLppInvocationEffectInitialDelayMillis(): Long
 
     fun getLppInvocationEffectInAnimationDurationMillis(): Long

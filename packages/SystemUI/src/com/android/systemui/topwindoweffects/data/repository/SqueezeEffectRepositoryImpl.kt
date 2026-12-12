@@ -23,6 +23,7 @@ import android.hardware.input.InputManager
 import android.hardware.input.KeyGestureEvent
 import android.os.Bundle
 import android.provider.Settings.Global.POWER_BUTTON_LONG_PRESS_DURATION_MS
+import android.view.KeyEvent
 import com.android.internal.annotations.VisibleForTesting
 import com.android.systemui.assist.AssistManager
 import com.android.systemui.common.coroutine.ChannelExt.trySendWithFailureLogging
@@ -202,6 +203,10 @@ constructor(
 
     private var isPowerButtonDownAndPowerKeySingleGestureActive = false
 
+    private val _isAssistantGesture = MutableStateFlow(true)
+
+    override fun isAssistantGesture() = _isAssistantGesture.value
+
     private val _gestureProgress = MutableStateFlow(GestureProgress(0f, PARTIAL))
     override val gestureProgress = _gestureProgress.asStateFlow()
 
@@ -224,10 +229,13 @@ constructor(
             .distinctUntilChanged()
 
     override val isEffectEnabled: Flow<Boolean> =
-        combine(preferences.isInvocationEffectEnabledByAssistant, lockTaskMode) {
-            invocationEnabledByAssistant,
-            lockTaskMode ->
-            invocationEnabledByAssistant && lockTaskMode == ActivityManager.LOCK_TASK_MODE_NONE
+        combine(
+            preferences.isInvocationEffectEnabledByAssistant,
+            lockTaskMode,
+            _isAssistantGesture,
+        ) { invocationEnabledByAssistant, lockTaskMode, isAssistantGesture ->
+            (invocationEnabledByAssistant || !isAssistantGesture) &&
+                lockTaskMode == ActivityManager.LOCK_TASK_MODE_NONE
         }
 
     @SuppressLint("MissingPermission")
@@ -250,8 +258,13 @@ constructor(
             .distinctUntilChanged()
 
     private fun updateIsPowerButtonDownAndSingleGestureActive(event: KeyGestureEvent) {
+        val isPowerLongPress = event.isPowerLongPress()
+        if (isPowerLongPress && event.isGestureStart()) {
+            _isAssistantGesture.value = event.isGestureTypeAssistant()
+        }
+
         _isPowerButtonLongPressed.value =
-            if (event.isGestureTypeAssistant()) {
+            if (isPowerLongPress) {
                 event.isGestureComplete()
             } else {
                 _isPowerButtonLongPressed.value && isPowerButtonDownAndPowerKeySingleGestureActive
@@ -259,10 +272,9 @@ constructor(
 
         isPowerButtonDownAndPowerKeySingleGestureActive =
             if (isPowerButtonDownAndPowerKeySingleGestureActive) {
-                !(event.isGestureTypeAssistant() &&
-                    (event.isGestureCancelled() || event.isGestureComplete()))
+                !(isPowerLongPress && (event.isGestureCancelled() || event.isGestureComplete()))
             } else {
-                event.isGestureTypeAssistant() && event.isGestureStart()
+                isPowerLongPress && event.isGestureStart()
             }
     }
 
@@ -312,6 +324,9 @@ constructor(
 
 private fun KeyGestureEvent.isGestureTypeAssistant() =
     this.keyGestureType == KeyGestureEvent.KEY_GESTURE_TYPE_LAUNCH_ASSISTANT
+
+private fun KeyGestureEvent.isPowerLongPress() =
+    isGestureTypeAssistant() || (isLongPress && keycodes.contains(KeyEvent.KEYCODE_POWER))
 
 private fun KeyGestureEvent.isGestureComplete() =
     this.action == KeyGestureEvent.ACTION_GESTURE_COMPLETE && !this.isCancelled
