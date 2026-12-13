@@ -372,16 +372,17 @@ public abstract class AppsFilterBase implements AppsFilterSnapshot {
     );
 
     private static final String[] ROM_PACKAGE_PREFIXES = {
+            "org.calyxos.",
             "org.lineageos.",
-            "co.aospa.",
-            "org.protonaosp.",
+            "org.lunaris.",
             "org.omnirom.",
+            "org.protonaosp.",
+            "co.aospa.",
             "com.android.axion.",
             "com.axion.",
-            "com.libremobileos.",
             "com.crdroid.",
-            "io.chaldeaprjkt.",
-            "org.lunaris."
+            "com.libremobileos.",
+            "io.chaldeaprjkt."
     };
 
     public static boolean isHiddenPackage(@Nullable String packageName) {
