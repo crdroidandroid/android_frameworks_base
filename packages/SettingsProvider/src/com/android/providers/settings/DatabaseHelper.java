@@ -2225,6 +2225,11 @@ class DatabaseHelper extends SQLiteOpenHelper {
             loadStringSetting(stmt, Settings.Secure.SCREENSAVER_DEFAULT_COMPONENT,
                     com.android.internal.R.string.config_dreamsDefaultComponent);
 
+            // Launcher treats a missing value as disabled, while Settings shows the toggle
+            // using this config, so persist it to keep both in sync.
+            loadBooleanSetting(stmt, Settings.Secure.SEARCH_ALL_ENTRYPOINTS_ENABLED,
+                    com.android.internal.R.bool.config_searchAllEntrypointsEnabledDefault);
+
             loadBooleanSetting(stmt, Settings.Secure.ACCESSIBILITY_DISPLAY_MAGNIFICATION_ENABLED,
                     R.bool.def_accessibility_display_magnification_enabled);
 
