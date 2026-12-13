@@ -1255,6 +1255,12 @@
                 android:resource="@xml/fileprovider" />
         </provider>
 
+        <provider
+            android:name=".dump.HeapDumpProvider"
+            android:authorities="com.android.systemui.heapdump"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+
         <provider android:name=".keyguard.KeyguardSliceProvider"
                   android:authorities="com.android.systemui.keyguard"
                   android:grantUriPermissions="true"
