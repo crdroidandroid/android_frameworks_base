@@ -19,6 +19,7 @@ package com.android.systemui;
 import android.app.Service;
 import android.content.Intent;
 import android.os.Build;
+import android.os.Debug;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Process;
@@ -38,7 +39,9 @@ import com.android.systemui.res.R;
 import com.android.systemui.shared.system.UncaughtExceptionPreHandlerManager;
 import com.android.systemui.statusbar.policy.BatteryStateNotifier;
 
+import java.io.File;
 import java.io.FileDescriptor;
+import java.io.IOException;
 import java.io.PrintWriter;
 
 import javax.inject.Inject;
@@ -127,6 +130,11 @@ public class SystemUIService extends Service {
 
     @Override
     protected void dump(FileDescriptor fd, PrintWriter pw, String[] args) {
+        if (args.length > 0 && "dumpheap".equals(args[0])) {
+            dumpHeap(pw, args.length > 1 ? args[1] : null);
+            return;
+        }
+
         // If no args are passed, assume we're being dumped as part of a bug report (sadly, we have
         // no better way to guess whether this is taking place). Set the appropriate dump priority
         // (CRITICAL) to reflect that this is taking place.
@@ -138,5 +146,25 @@ public class SystemUIService extends Service {
         }
 
         mDumpHandler.dump(fd, pw, massagedArgs);
+    }
+
+    private void dumpHeap(PrintWriter pw, String bitmapFormat) {
+        if (bitmapFormat != null && !bitmapFormat.matches("png|jpg|webp")) {
+            pw.println("Usage: dumpheap [png|jpg|webp]");
+            return;
+        }
+        File dir = getExternalFilesDir(null);
+        if (dir == null) dir = getFilesDir();
+        File out = new File(dir, "systemui-" + System.currentTimeMillis() + ".hprof");
+        try {
+            Runtime.getRuntime().gc();
+            System.runFinalization();
+            Runtime.getRuntime().gc();
+            Debug.dumpHprofData(out.getAbsolutePath(), bitmapFormat);
+            out.setReadable(true, false);
+            pw.println(out.getAbsolutePath());
+        } catch (IOException | RuntimeException e) {
+            pw.println("Heap dump failed: " + e);
+        }
     }
 }
