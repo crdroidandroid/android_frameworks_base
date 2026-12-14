@@ -26,7 +26,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import com.android.compose.ui.graphics.painter.rememberDrawablePainter
 import com.android.systemui.common.shared.model.Icon
-import com.android.systemui.common.shared.model.asImageBitmap
 
 /**
  * Icon composable that draws [icon] using [tint].
@@ -46,11 +45,7 @@ public fun Icon(
     when (icon) {
         is Icon.Loaded -> {
             if (icon.isBitmapImage) {
-                Image(
-                    icon.asImageBitmap(),
-                    contentDescription,
-                    modifier,
-                )
+                Image(rememberDrawablePainter(icon.drawable), contentDescription, modifier)
             } else {
                 Icon(
                     rememberDrawablePainter(icon.drawable),
@@ -82,11 +77,7 @@ public fun Icon(icon: Icon, tint: (() -> Color)?, modifier: Modifier = Modifier)
     when (icon) {
         is Icon.Loaded -> {
             if (icon.isBitmapImage) {
-                Image(
-                    icon.asImageBitmap(),
-                    contentDescription,
-                    modifier,
-                )
+                Image(rememberDrawablePainter(icon.drawable), contentDescription, modifier)
             } else {
                 Icon(
                     rememberDrawablePainter(icon.drawable),
