@@ -966,7 +966,14 @@ public class MediaControlPanel {
                         transitionDrawable.setLayerGravity(1, Gravity.CENTER);
                         transitionDrawable.setCrossFadeEnabled(true);
                         albumView.setImageDrawable(transitionDrawable);
-                        transitionDrawable.startTransition(isArtworkBound ? 333 : 80);
+                        int duration = isArtworkBound ? 333 : 80;
+                        transitionDrawable.startTransition(duration);
+                        albumView.postDelayed(() -> {
+                            if (albumView.getDrawable() == transitionDrawable) {
+                                transitionDrawable.setDrawable(0,
+                                        new ColorDrawable(Color.TRANSPARENT));
+                            }
+                        }, duration + 100);
                     }
                     mPrevArtwork = artwork;
                     mIsArtworkBound = isArtworkBound;
