@@ -28,6 +28,7 @@ import com.android.systemui.plugins.activityStarter
 import com.android.systemui.testKosmos
 import com.android.systemui.volume.dialog.domain.interactor.expandedAudioTileDetailsFeatureInteractor
 import com.android.systemui.volume.domain.model.VolumePanelRoute
+import com.android.systemui.volume.panel.component.appvolume.ui.viewmodel.appVolumePanelViewModelFactory
 import com.android.systemui.volume.panel.domain.interactor.volumePanelGlobalStateInteractor
 import com.android.systemui.volume.panel.ui.viewmodel.volumePanelViewModelFactory
 import com.google.common.truth.Truth.assertThat
@@ -72,6 +73,7 @@ class VolumeNavigatorTest : SysuiTestCase() {
                 uiEventLoggerFake,
                 volumePanelGlobalStateInteractor,
                 expandedAudioTileDetailsFeatureInteractor,
+                appVolumePanelViewModelFactory,
             )
         }
 
