@@ -20,6 +20,7 @@ import android.content.applicationContext
 import com.android.systemui.haptics.slider.sliderHapticsViewModelFactory
 import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.kosmos.backgroundCoroutineContext
+import com.android.systemui.settings.userTracker
 import com.android.systemui.volume.domain.interactor.audioVolumeInteractor
 import kotlinx.coroutines.CoroutineScope
 
@@ -35,6 +36,7 @@ val Kosmos.appVolumeSliderViewModelFactory by
                     coroutineScope,
                     backgroundCoroutineContext,
                     applicationContext,
+                    userTracker,
                     audioVolumeInteractor,
                     sliderHapticsViewModelFactory,
                 )

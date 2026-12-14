@@ -18,6 +18,7 @@
 package com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel
 
 import android.content.Context
+import android.content.pm.PackageManager
 import com.android.settingslib.volume.domain.interactor.AudioVolumeInteractor
 import com.android.systemui.common.shared.model.ContentDescription
 import com.android.systemui.common.shared.model.Icon
@@ -25,18 +26,25 @@ import com.android.systemui.common.shared.model.asIcon
 import com.android.systemui.dagger.qualifiers.UiBackground
 import com.android.systemui.haptics.slider.SliderHapticFeedbackFilter
 import com.android.systemui.haptics.slider.compose.ui.SliderHapticsViewModel
+import com.android.systemui.settings.UserTracker
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Models a particular slider state. */
+/** Models the volume slider of a single app. */
 class AppVolumeSliderViewModel
 @AssistedInject
 constructor(
@@ -44,92 +52,97 @@ constructor(
     @Assisted private val coroutineScope: CoroutineScope,
     @UiBackground private val uiBackgroundContext: CoroutineContext,
     private val context: Context,
+    private val userTracker: UserTracker,
     private val audioVolumeInteractor: AudioVolumeInteractor,
     private val hapticsViewModelFactory: SliderHapticsViewModel.Factory,
 ) : SliderViewModel {
 
-    private val volumeChanges = MutableStateFlow<Float?>(null)
-    private val muteChanges = MutableStateFlow<Boolean?>(null)
+    private val volumeChanges = Channel<Float>(Channel.CONFLATED)
+    private val muteChanges = Channel<Boolean>(Channel.CONFLATED)
+    private val mutableSlider = MutableStateFlow<SliderState>(SliderState.Empty)
+    private var isTracking = false
 
-    private val appLabel: String by lazy { resolveAppLabel() }
-    private val appIcon: Icon.Loaded? by lazy { resolveAppIcon() }
-
-    override val slider = MutableStateFlow<SliderState>(SliderState.Empty)
+    override val slider: StateFlow<SliderState> = mutableSlider.asStateFlow()
 
     init {
         volumeChanges
-            .filterNotNull()
-            .onEach {
-                slider.value = (slider.value as State).copy(value = it)
-                audioVolumeInteractor.setAppVolume(packageName, it)
-            }
+            .receiveAsFlow()
+            .onEach { audioVolumeInteractor.setAppVolume(packageName, it) }
             .launchIn(coroutineScope)
-
         muteChanges
-            .filterNotNull()
-            .onEach {
-                slider.value = (slider.value as State).copy(isMuted = it)
-                audioVolumeInteractor.setAppMuted(packageName, it)
-            }
+            .receiveAsFlow()
+            .onEach { audioVolumeInteractor.setAppMuted(packageName, it) }
             .launchIn(coroutineScope)
 
-        audioVolumeInteractor.getAppVolume(packageName)
-            .filterNotNull()
-            .onEach {
-                withContext(uiBackgroundContext) {
-                    slider.value = State(
-                        value = if (it.isMuted) 0f else it.volume,
-                        isMuted = it.isMuted,
-                        icon = appIcon,
-                        label = appLabel,
-                    )
+        coroutineScope.launch {
+            val (label, icon) = withContext(uiBackgroundContext) { loadLabelAndIcon() }
+            audioVolumeInteractor
+                .getAppVolume(packageName)
+                .filterNotNull()
+                .distinctUntilChanged()
+                .collect { appVolume ->
+                    // Keep local state while dragging to avoid the poll fighting the user.
+                    if (isTracking && mutableSlider.value is State) return@collect
+                    mutableSlider.value =
+                        State(
+                            volume = appVolume.volume,
+                            isMuted = appVolume.isMuted,
+                            icon = icon,
+                            label = label,
+                        )
                 }
-            }
-            .launchIn(coroutineScope)
+        }
     }
 
     override fun onValueChanged(state: SliderState, newValue: Float) {
-        volumeChanges.tryEmit(newValue)
-        if (newValue > 0f && (state as? State)?.isMuted == true) {
-            muteChanges.tryEmit(false)
-        }
+        val current = mutableSlider.value as? State ?: return
+        isTracking = true
+        val unmute = newValue > 0f && current.isMuted
+        mutableSlider.value = current.copy(volume = newValue, isMuted = current.isMuted && !unmute)
+        volumeChanges.trySend(newValue)
+        if (unmute) muteChanges.trySend(false)
     }
 
-    override fun onValueChangeFinished() {}
+    override fun onValueChangeFinished() {
+        isTracking = false
+    }
 
     override fun toggleMuted(state: SliderState) {
-        val appState = state as? State ?: return
-        muteChanges.tryEmit(!appState.isMuted)
+        val current = mutableSlider.value as? State ?: return
+        val mute = !current.isMuted
+        mutableSlider.value = current.copy(isMuted = mute)
+        muteChanges.trySend(mute)
     }
 
     override fun getSliderHapticsViewModelFactory(): SliderHapticsViewModel.Factory? =
-        if (slider.value != SliderState.Empty) hapticsViewModelFactory else null
+        if (mutableSlider.value != SliderState.Empty) hapticsViewModelFactory else null
 
-    private fun resolveAppLabel(): String =
-        runCatching {
-            context.packageManager.getApplicationLabel(
-                context.packageManager.getApplicationInfo(packageName, 0)
+    private fun loadLabelAndIcon(): Pair<String, Icon.Loaded> {
+        val pm = context.packageManager
+        val info =
+            try {
+                pm.getApplicationInfoAsUser(packageName, 0, userTracker.userId)
+            } catch (e: PackageManager.NameNotFoundException) {
+                null
+            }
+        val label = info?.let { pm.getApplicationLabel(it).toString() } ?: packageName
+        val drawable = info?.let { pm.getApplicationIcon(it) } ?: pm.defaultActivityIcon
+        return label to
+            drawable.asIcon(
+                contentDescription = ContentDescription.Loaded(label),
+                isBitmapImage = true,
             )
-                .toString()
-        }
-            .getOrElse { packageName }
-
-    private fun resolveAppIcon(): Icon.Loaded =
-        runCatching { context.packageManager.getApplicationIcon(packageName) }
-            .getOrElse { context.packageManager.getDefaultActivityIcon() }
-            .asIcon(
-                contentDescription = ContentDescription.Loaded(appLabel),
-                isBitmapImage = true
-            )
+    }
 
     private data class State(
-        override val value: Float,
+        val volume: Float,
+        val isMuted: Boolean,
         override val icon: Icon.Loaded?,
         override val label: String,
-        val isMuted: Boolean,
     ) : SliderState {
+        override val value: Float = if (isMuted) 0f else volume
         override val valueRange: ClosedFloatingPointRange<Float> = 0f..1f
-        override val step: Float = 0.05f // 5%
+        override val step: Float = 0.05f
         override val hapticFilter: SliderHapticFeedbackFilter = SliderHapticFeedbackFilter()
         override val isEnabled: Boolean = true
         override val disabledMessage: String? = null
