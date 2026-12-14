@@ -32,6 +32,8 @@ import android.os.ResultReceiver;
 import android.os.SharedMemory;
 import android.os.ShellCallback;
 import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
 import android.text.FontConfig;
 import android.util.AndroidException;
 import android.util.ArrayMap;
@@ -71,6 +73,8 @@ public final class FontManagerService extends IFontManager.Stub {
 
     private static final String FONT_FILES_DIR = "/data/fonts/files";
     private static final String CONFIG_XML_FILE = "/data/fonts/config/config.xml";
+    // A leftover probe is deleted by UpdatableFontDir as an obsolete "~~" entry.
+    private static final String FSVERITY_PROBE_PREFIX = "~~fsverity";
 
     @android.annotation.EnforcePermission(android.Manifest.permission.UPDATE_FONTS)
     @RequiresPermission(Manifest.permission.UPDATE_FONTS)
@@ -128,7 +132,7 @@ public final class FontManagerService extends IFontManager.Stub {
                 "UPDATE_FONTS permission required.");
         try {
             synchronized (mUpdatableFontDirLock) {
-                if (mUpdatableFontDir == null) {
+                if (!ensureUpdatableFontDirLocked()) {
                     return FontManager.RESULT_ERROR_FONT_UPDATER_DISABLED;
                 }
                 mUpdatableFontDir.installCustomFont(fontFd.getFileDescriptor());
@@ -311,6 +315,10 @@ public final class FontManagerService extends IFontManager.Stub {
     @Nullable
     private UpdatableFontDir mUpdatableFontDir;
 
+    @GuardedBy("mUpdatableFontDirLock")
+    @Nullable
+    private Boolean mFontDirFsveritySupported;
+
     // mSerializedFontMapLock can be acquired while holding mUpdatableFontDirLock.
     // mUpdatableFontDirLock should not be newly acquired while holding mSerializedFontMapLock.
     private final Object mSerializedFontMapLock = new Object();
@@ -359,12 +367,12 @@ public final class FontManagerService extends IFontManager.Stub {
         }
     }
 
+    @GuardedBy("mUpdatableFontDirLock")
     @Nullable
     private UpdatableFontDir createUpdatableFontDir() {
         // Never read updatable font files in safe mode.
         if (mIsSafeMode) return null;
-        // If apk verity is supported, fs-verity should be available.
-        if (!VerityUtils.isFsVeritySupported()) return null;
+        if (!isFontDirFsveritySupported()) return null;
 
         String[] certs = mContext.getResources().getStringArray(
                 R.array.config_fontManagerServiceCerts);
@@ -378,6 +386,49 @@ public final class FontManagerService extends IFontManager.Stub {
 
         return new UpdatableFontDir(new File(FONT_FILES_DIR), new OtfFontFileParser(),
                 new FsverityUtilImpl(certs), new File(CONFIG_XML_FILE));
+    }
+
+    @GuardedBy("mUpdatableFontDirLock")
+    private boolean ensureUpdatableFontDirLocked() {
+        if (mUpdatableFontDir == null) {
+            mUpdatableFontDir = createUpdatableFontDir();
+            if (mUpdatableFontDir != null) {
+                mUpdatableFontDir.loadFontFileMap();
+            }
+        }
+        return mUpdatableFontDir != null;
+    }
+
+    // Devices that shipped before R may still have fs-verity on /data.
+    @GuardedBy("mUpdatableFontDirLock")
+    private boolean isFontDirFsveritySupported() {
+        if (VerityUtils.isFsVeritySupported()) return true;
+        if (mFontDirFsveritySupported == null) {
+            mFontDirFsveritySupported = probeFsverity(new File(FONT_FILES_DIR));
+            if (mFontDirFsveritySupported != null) {
+                Slog.i(TAG, "fs-verity supported on " + FONT_FILES_DIR + ": "
+                        + mFontDirFsveritySupported);
+            }
+        }
+        return Boolean.TRUE.equals(mFontDirFsveritySupported);
+    }
+
+    /** Returns null when support could not be determined. */
+    @Nullable
+    private static Boolean probeFsverity(File dir) {
+        File probe = null;
+        try {
+            probe = File.createTempFile(FSVERITY_PROBE_PREFIX, null, dir);
+            final int errno = VerityUtils.enableFsverity(probe.getAbsolutePath());
+            if (errno == 0) return true;
+            if (errno == OsConstants.EOPNOTSUPP || errno == OsConstants.ENOTTY) return false;
+            Slog.w(TAG, "fs-verity probe failed in " + dir + ": " + Os.strerror(errno));
+        } catch (IOException e) {
+            Slog.w(TAG, "Unable to probe fs-verity in " + dir, e);
+        } finally {
+            if (probe != null) probe.delete();
+        }
+        return null;
     }
 
     /**

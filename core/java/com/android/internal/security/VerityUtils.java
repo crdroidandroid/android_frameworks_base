@@ -59,6 +59,11 @@ public abstract class VerityUtils {
         return Build.VERSION.DEVICE_INITIAL_SDK_INT >= Build.VERSION_CODES.R;
     }
 
+    /** Enables fs-verity for the file without signature, returning 0 or a positive errno. */
+    public static int enableFsverity(@NonNull String filePath) {
+        return enableFsverityNative(filePath);
+    }
+
     /** Enables fs-verity for the file without signature. */
     public static void setUpFsverity(@NonNull String filePath) throws IOException {
         int errno = enableFsverityNative(filePath);
