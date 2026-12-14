@@ -39,6 +39,10 @@ constructor(
                 TextUtils.equals(Settings.Panel.ACTION_VOLUME, intent.action)
         ) {
             volumeNavigator.openVolumePanel(volumePanelNavigationInteractor.getVolumePanelRoute())
+        } else if (TextUtils.equals(Settings.Panel.ACTION_APP_VOLUME, intent.action)) {
+            volumeNavigator.openVolumePanel(
+                volumePanelNavigationInteractor.getAppVolumePanelRoute()
+            )
         }
     }
 
