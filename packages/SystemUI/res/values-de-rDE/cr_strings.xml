@@ -12,7 +12,7 @@
     <string name="global_action_restart_systemui">System-UI</string>
     <!-- Notification counter -->
     <!-- Name of the roaming status bar icon. -->
-    <string name="status_bar_roaming">Roaming-Anzeige</string>
+    <string name="status_bar_roaming">Hinweis auf Roaming</string>
     <!-- Name of the HD calling status bar icon. -->
     <string name="status_bar_hd_calling">HD-Anruf (VoLTE/VoNR)</string>
     <!-- Name of the VoWiFi status bar icon. -->
@@ -68,7 +68,7 @@
     <string name="ax_dynamic_bar_saved">Gespeichert</string>
     <string name="ax_dynamic_bar_recording">Aufnahme</string>
     <string name="ax_dynamic_bar_done">Fertig</string>
-    <string name="ax_dynamic_bar_ringing">Klingelt</string>
+    <string name="ax_dynamic_bar_ringing">Klingeln</string>
     <string name="ax_dynamic_bar_running">Läuft</string>
     <string name="ax_dynamic_bar_on">AN</string>
     <string name="ax_dynamic_bar_recents">App-Verlauf</string>
@@ -76,11 +76,11 @@
     <string name="ax_dynamic_bar_unlocked">Entsperrt</string>
     <string name="ax_dynamic_bar_device_unlocked">Gerät entsperrt</string>
     <string name="ax_dynamic_bar_progress">Fortschritt</string>
-    <string name="ax_dynamic_bar_casting_to">Streamen auf</string>
+    <string name="ax_dynamic_bar_casting_to">Streamen zu</string>
     <string name="ax_dynamic_bar_camera_mic">Kamera &amp; Mikrofon</string>
     <string name="ax_dynamic_bar_camera">Kamera</string>
     <string name="ax_dynamic_bar_microphone">Mikrofon</string>
-    <string name="ax_dynamic_bar_camera_mic_short">Kamera &amp; Mikro</string>
+    <string name="ax_dynamic_bar_camera_mic_short">Kamera &amp; Mikrofon</string>
     <string name="ax_dynamic_bar_hotspot_devices"><xliff:g id="count" example="3">%d</xliff:g> Geräte</string>
     <string name="ax_dynamic_bar_wireless_charging">Kabelloses Laden</string>
     <string name="ax_dynamic_bar_until_full">bis voll</string>
@@ -99,38 +99,38 @@
     <string name="ax_dynamic_bar_one_device_connected">1 Gerät verbunden</string>
     <string name="ax_dynamic_bar_devices_connected"><xliff:g id="count" example="3">%d</xliff:g> Geräte verbunden</string>
     <string name="ax_dynamic_bar_vpn_connected">VPN verbunden</string>
-    <string name="ax_dynamic_bar_secured">Gesichert</string>
+    <string name="ax_dynamic_bar_secured">Sicher</string>
     <string name="ax_dynamic_bar_connecting">Verbindung wird hergestellt …</string>
     <string name="ax_dynamic_bar_one_device">1 Gerät</string>
     <string name="ax_dynamic_bar_bluetooth_device">Bluetooth-Gerät</string>
     <string name="ax_dynamic_bar_left_earbud">Linker Ohrhörer</string>
     <string name="ax_dynamic_bar_right_earbud">Rechter Ohrhörer</string>
-    <string name="ax_dynamic_bar_earbuds_case">Ladeetui</string>
+    <string name="ax_dynamic_bar_earbuds_case">Case</string>
     <string name="ax_dynamic_bar_apps_count"><xliff:g id="count" example="2">%d</xliff:g> Apps</string>
     <string name="ax_dynamic_bar_just_now">Gerade eben</string>
-    <string name="ax_dynamic_bar_mins_ago">Vor <xliff:g id="count" example="5">%d</xliff:g> Min.</string>
-    <string name="ax_dynamic_bar_hours_ago">Vor <xliff:g id="count" example="5">%d</xliff:g> Std.</string>
-    <string name="ax_dynamic_bar_days_ago">Vor <xliff:g id="count" example="5">%d</xliff:g> T.</string>
-    <string name="ax_dynamic_bar_weeks_ago">Vor <xliff:g id="count" example="5">%d</xliff:g> Wo.</string>
-    <string name="ax_dynamic_bar_resume">Fortsetzen</string>
+    <string name="ax_dynamic_bar_mins_ago">Vor <xliff:g id="count" example="5">%d</xliff:g>min</string>
+    <string name="ax_dynamic_bar_hours_ago">Vor <xliff:g id="count" example="5">%d</xliff:g>Std.</string>
+    <string name="ax_dynamic_bar_days_ago">Vor <xliff:g id="count" example="5">%d</xliff:g>T.</string>
+    <string name="ax_dynamic_bar_weeks_ago">Vor <xliff:g id="count" example="5">%d</xliff:g>Wo.</string>
+    <string name="ax_dynamic_bar_resume">Fortfahren</string>
     <string name="ax_dynamic_bar_clipboard">Zwischenablage</string>
     <string name="ax_dynamic_bar_previous">Zurück</string>
     <string name="ax_dynamic_bar_next">Weiter</string>
     <string name="ax_dynamic_bar_shuffle">Zufallswiedergabe</string>
     <string name="ax_dynamic_bar_output">Ausgabe</string>
-    <string name="ax_dynamic_bar_rec_short">Aufn.</string>
+    <string name="ax_dynamic_bar_rec_short">Aufnahme</string>
     <string name="ax_dynamic_bar_cast_short">Übertragen</string>
     <string name="ax_dynamic_bar_active">Aktiv</string>
     <string name="ax_dynamic_bar_biometric">Biometrie</string>
     <string name="ax_dynamic_bar_trust">Vertrauen</string>
     <string name="ax_dynamic_bar_alignment">Ausrichtung</string>
     <string name="ax_dynamic_bar_cam_short">Kamera</string>
-    <string name="ax_dynamic_bar_mic_short">Mikro</string>
+    <string name="ax_dynamic_bar_mic_short">Mikrofon</string>
     <string name="ax_dynamic_bar_recent_apps">Kürzlich verwendete Apps</string>
     <string name="ax_dynamic_bar_count_running"><xliff:g id="count" example="3">%d</xliff:g> aktiv</string>
     <string name="ax_dynamic_bar_sports_vs">gegen</string>
     <string name="ax_dynamic_bar_sports_live">LIVE</string>
-    <string name="ax_dynamic_bar_sports_final">Endstand</string>
+    <string name="ax_dynamic_bar_sports_final">Finale</string>
     <string name="ax_dynamic_bar_sports_halftime">Halbzeit</string>
     <string name="ax_dynamic_bar_sports_upcoming">Demnächst</string>
     <!-- Screenshot -->
@@ -138,28 +138,28 @@
     <!-- Weather -->
     <string name="weather_condition_clouds">Bewölkt</string>
     <string name="weather_condition_rain">Regen</string>
-    <string name="weather_condition_clear">Klar</string>
+    <string name="weather_condition_clear">Sonnig</string>
     <string name="weather_condition_storm">Stürmisch</string>
     <string name="weather_condition_snow">Schnee</string>
     <string name="weather_condition_wind">Wind</string>
     <string name="weather_condition_mist">Nebel</string>
     <!-- Indication on the keyguard that is shown when the device is charging with a dash charger. Should match keyguard_plugged_in_dash_charging [CHAR LIMIT=40]-->
-    <string name="keyguard_indication_dash_charging_time"><xliff:g id="percentage">%2$s</xliff:g> • Dash-Laden (<xliff:g id="charging_time_left" example="4 Stunden und 2 Minuten">%1$s</xliff:g> bis voll)</string>
-    <string name="keyguard_plugged_in_dash_charging"><xliff:g id="percentage">%s</xliff:g> • Dash-Laden</string>
+    <string name="keyguard_indication_dash_charging_time"><xliff:g id="percentage">%2$s</xliff:g> • Schnellladen (<xliff:g id="charging_time_left" example="4 Stunden und 2 Minuten">%1$s</xliff:g> bis voll)</string>
+    <string name="keyguard_plugged_in_dash_charging"><xliff:g id="percentage">%s</xliff:g> • Schnellladen</string>
     <!-- Indication on the keyguard that is shown when the device is charging with a warp charger. Should match keyguard_plugged_in_warp_charging [CHAR LIMIT=40]-->
-    <string name="keyguard_indication_warp_charging_time"><xliff:g id="percentage">%2$s</xliff:g> • Warp-Laden (<xliff:g id="charging_time_left" example="4 Stunden und 2 Minuten">%1$s</xliff:g> bis voll)</string>
-    <string name="keyguard_plugged_in_warp_charging"><xliff:g id="percentage">%s</xliff:g> • Warp-Laden</string>
+    <string name="keyguard_indication_warp_charging_time"><xliff:g id="percentage">%2$s</xliff:g> • Schnellladen (<xliff:g id="charging_time_left" example="4 Stunden und 2 Minuten">%1$s</xliff:g> bis voll)</string>
+    <string name="keyguard_plugged_in_warp_charging"><xliff:g id="percentage">%s</xliff:g> • Schnellladen</string>
     <!-- Indication on the keyguard that is shown when the device is charging with a VOOC charger. Should match keyguard_plugged_in_vooc_charging [CHAR LIMIT=40]-->
     <string name="keyguard_indication_vooc_charging_time"><xliff:g id="percentage">%2$s</xliff:g> • Ladevorgang mit VOOC (<xliff:g id="charging_time_left" example="4 hours and 2 minutes">%1$s</xliff:g> bis voll)</string>
-    <string name="keyguard_plugged_in_vooc_charging"><xliff:g id="percentage">%s</xliff:g> • Ladevorgang mit VOOC</string>
+    <string name="keyguard_plugged_in_vooc_charging"><xliff:g id="percentage">%s</xliff:g>•Ladevorgang mit VOOC</string>
     <!-- Indication on the keyguard that is shown when the device is charging with a turbo power charger. Should match keyguard_plugged_in_turbo_charging [CHAR LIMIT=40]-->
-    <string name="keyguard_indication_turbo_power_time"><xliff:g id="percentage">%2$s</xliff:g> • Turbo-Laden (<xliff:g id="charging_time_left" example="4 Stunden und 2 Minuten">%1$s</xliff:g> bis voll)</string>
-    <string name="keyguard_plugged_in_turbo_charging"><xliff:g id="percentage">%s</xliff:g> • Turbo-Laden</string>
+    <string name="keyguard_indication_turbo_power_time"><xliff:g id="percentage">%2$s</xliff:g> • Schnellladen (Voll in <xliff:g id="charging_time_left" example="4 Stunden und 2 Minuten">%1$s</xliff:g>)</string>
+    <string name="keyguard_plugged_in_turbo_charging"><xliff:g id="percentage">%s</xliff:g> • Schnellladen</string>
     <!-- Smartspace -->
     <string name="accessibility_next_alarm">Nächster Wecker um %s</string>
     <string name="accessibility_smartspace_page">Seite %1$d von %2$d</string>
     <string name="active_mode_content_description">%1$s ist an</string>
-    <string name="music_controls_no_title">Kein Titel</string>
+    <string name="music_controls_no_title">Unbenannt</string>
     <string name="smartspace_content_desc">Auf einen Blick</string>
     <string name="smartspace_flight_qr_code">QR-Code</string>
     <!-- Content description for the smartspace paging arrows [CHAR LIMIT=NONE] -->
@@ -185,7 +185,7 @@
     <string name="onthego_channel_name">Primär</string>
     <string name="global_action_onthego">On-The-Go</string>
     <string name="onthego_dialog_title">On-The-Go</string>
-    <string name="onthego_opacity_title">Kamera-Deckkraft</string>
+    <string name="onthego_opacity_title">Kamera-Transparenz</string>
     <string name="onthego_opacity_default">50 %</string>
     <string name="onthego_restart_title">Beim Kamerawechsel neu starten</string>
     <string name="onthego_restart_summary">Kurzer Neustart der Vorschau bei Änderung der Kamera</string>
@@ -193,7 +193,7 @@
     <string name="onthego_front_camera_summary">Frontkamera anstelle der Rückkamera verwenden</string>
     <!-- Data usage info in QS footer -->
     <string name="usage_data">heute verbraucht</string>
-    <string name="usage_data_weekly">diese Woche verbraucht</string>
+    <string name="usage_data_weekly">in dieser Woche verwendet</string>
     <string name="usage_data_default_suffix">Daten</string>
     <string name="usage_wifi_default_suffix">WLAN</string>
     <string name="usage_data_open_settings_a11y_action">Einstellungen zur Datennutzung öffnen</string>
@@ -218,7 +218,7 @@
     <string name="fps_text_placeholder">FPS: <xliff:g id="fps" example="90">%1$d</xliff:g></string>
     <!-- Compass QS Tile -->
     <string name="quick_settings_compass_label">Kompass</string>
-    <string name="quick_settings_compass_value"><xliff:g id="degrees">%1$.0f</xliff:g>\u00b0 <xliff:g id="direction">%2$s</xliff:g></string>
+    <string name="quick_settings_compass_value"><xliff:g id="degrees">%1$.0f</xliff:g>\u00b0<xliff:g id="direction">%2$s</xliff:g></string>
     <string name="quick_settings_compass_init">Initialisiere\u2026</string>
     <string name="quick_settings_compass_N">N</string>
     <string name="quick_settings_compass_NE">NO</string>
@@ -260,7 +260,7 @@
     <!-- VPN tethering QS tile -->
     <string name="vpn_tethering_label">VPN-Tethering</string>
     <!-- Text while recognizing face -->
-    <string name="face_unlock_recognizing">Gesicht wird erkannt …</string>
+    <string name="face_unlock_recognizing">Gesichtserkennung …</string>
     <!-- Flashlight Strength -->
     <string name="flashlight_strength_title">Taschenlampenstärke</string>
     <string name="flashlight_strength_turn_off">Ausschalten</string>
