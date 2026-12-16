@@ -175,7 +175,7 @@ constructor(
                         interactor.dismissNotificationAlert()
                         if (interactor.isOnKeyguard.value) {
                             keyguardExpansion.expand()
-                        } else {
+                        } else if (!interactor.settings.isGamingModeActive()) {
                             statusBarExpansion.expand()
                         }
                     } else {

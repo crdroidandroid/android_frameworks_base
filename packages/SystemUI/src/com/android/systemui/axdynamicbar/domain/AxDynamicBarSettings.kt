@@ -46,6 +46,7 @@ class AxDynamicBarSettings @Inject constructor(
         const val LYRICS_ROMANIZED = 1
         const val LYRICS_TRANSLATED = 2
         const val KEY_SHADE_COLOR_STYLE = Settings.Secure.SHADE_COLOR_STYLE
+        private const val KEY_GAMING_MODE_ACTIVE = "ax_gaming_mode_active"
     }
 
     private val _isEnabled = MutableStateFlow(false)
@@ -105,6 +106,10 @@ class AxDynamicBarSettings @Inject constructor(
 
     fun isKeyguardMediaCovered(): Boolean =
         _isEnabled.value && _isKeyguardEnabled.value && "media" !in _disabledEventTypes.value
+
+    /** Whether a game session is running, where GameSpace owns the in-game call UI. */
+    fun isGamingModeActive(): Boolean =
+        secureSettings.getIntForUser(KEY_GAMING_MODE_ACTIVE, 0, UserHandle.USER_CURRENT) == 1
 
     init {
         refresh()
