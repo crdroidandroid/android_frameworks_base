@@ -381,8 +381,7 @@ public abstract class AppsFilterBase implements AppsFilterSnapshot {
             "com.android.axion.",
             "com.axion.",
             "com.crdroid.",
-            "com.libremobileos.",
-            "io.chaldeaprjkt."
+            "com.libremobileos."
     };
 
     public static boolean isHiddenPackage(@Nullable String packageName) {
