@@ -577,7 +577,6 @@ android_library {
         "personalcontext_ace_visualizer",
         "vendor.lineage.powershare-V1-java",
         "ax_compose",
-        "ax_platform_hooks",
         "FadingEdgeLayoutLib",
         "commonutils",
         "ax_blur",
