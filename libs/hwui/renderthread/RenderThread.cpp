@@ -277,6 +277,9 @@ void RenderThread::initGrContextOptions(GrContextOptions& options) {
     } else {
         options.fReduceOpsTaskSplitting = GrContextOptions::Enable::kNo;
     }
+    if (android::base::GetBoolProperty(PROPERTY_DISABLE_TESSELLATION_PATH_RENDERER, false)) {
+        options.fDisableTessellationPathRenderer = true;
+    }
 }
 
 void RenderThread::destroyRenderingContext() {

@@ -215,6 +215,14 @@ enum DebugLevel {
 #define PROPERTY_REDUCE_OPS_TASK_SPLITTING "renderthread.skia.reduceopstasksplitting"
 
 /**
+ * Keeps Skia from using its tessellation path renderer, for GPU drivers that draw
+ * tessellated paths wrongly. The other path renderers draw those paths instead.
+ * Default is "false".
+ */
+#define PROPERTY_DISABLE_TESSELLATION_PATH_RENDERER \
+    "debug.hwui.disable_tessellation_path_renderer"
+
+/**
  * Enable WebView Overlays feature.
  */
 #define PROPERTY_WEBVIEW_OVERLAYS_ENABLED "debug.hwui.webview_overlays_enabled"
