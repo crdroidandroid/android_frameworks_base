@@ -111,7 +111,7 @@ static void RuntimeXfermode_updateColorFilter(JNIEnv* env, jobject, jlong builde
     if (child) {
         auto childInput = child->getInstance();
         if (childInput) {
-            UpdateChild(env, builder, name.c_str(), childInput.release());
+            UpdateChild(env, builder, name.c_str(), childInput.get());
         }
     }
 }
