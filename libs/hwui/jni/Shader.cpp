@@ -352,7 +352,7 @@ static void RuntimeShader_updateColorFilter(JNIEnv* env, jobject, jlong shaderBu
     ScopedUtfChars name(env, jUniformName);
     auto* childEffect = reinterpret_cast<ColorFilter*>(colorFilterHandle);
 
-    UpdateChild(env, builder, name.c_str(), childEffect->getInstance().release());
+    UpdateChild(env, builder, name.c_str(), childEffect->getInstance().get());
 }
 
 static void RuntimeShader_updateChild(JNIEnv* env, jobject, jlong shaderBuilder,

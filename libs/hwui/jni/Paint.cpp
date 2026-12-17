@@ -927,9 +927,7 @@ namespace PaintGlue {
                                    jlong xfermodeHandle) {
         Paint* paint = reinterpret_cast<Paint*>(paintHandle);
         SkBlender* blender = reinterpret_cast<SkBlender*>(xfermodeHandle);
-        sk_sp<SkBlender> blenderTemp = sk_ref_sp(blender);
-        blenderTemp->unref();
-        paint->setBlender(blenderTemp);
+        paint->setBlender(sk_ref_sp(blender));
     }
 
     static jlong setPathEffect(CRITICAL_JNI_PARAMS_COMMA jlong objHandle, jlong effectHandle) {

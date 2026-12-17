@@ -94,9 +94,7 @@ void UpdateChild(JNIEnv* env, SkRuntimeEffectBuilder* builder, const char* child
         return;
     }
 
-    sk_sp<SkFlattenable> childEffectTemp = sk_ref_sp(childEffect);
-    childEffectTemp->unref();
-    builderChild = childEffectTemp;
+    builderChild = sk_ref_sp(childEffect);
 }
 
 }  // namespace uirenderer
