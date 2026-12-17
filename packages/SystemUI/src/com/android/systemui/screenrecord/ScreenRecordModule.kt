@@ -75,6 +75,11 @@ interface ScreenRecordModule {
 
     @Binds
     @IntoMap
+    @ClassKey(ScreenRecordRequestHandler::class)
+    fun bindScreenRecordRequestHandler(handler: ScreenRecordRequestHandler): CoreStartable
+
+    @Binds
+    @IntoMap
     @StringKey(SCREEN_RECORD_TILE_SPEC)
     fun provideScreenRecordAvailabilityInteractor(
         impl: ScreenRecordTileDataInteractor
