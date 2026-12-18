@@ -24,6 +24,7 @@ import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.util.Log
 import java.lang.ref.WeakReference
@@ -33,14 +34,21 @@ class PulseAudioDataProcessor(private val context: Context) {
     companion object {
         private const val TAG = "PulseAudioProcessor"
         private const val INVALID_SESSION = Int.MIN_VALUE
+        private const val CAPTURE_INTERVAL_MS = 50L
     }
 
+    private val visualizerLock = Any()
     private var visualizer: Visualizer? = null
+    private var fftBuffer: ByteArray? = null
     private var dataListener: WeakReference<DataListener>? = null
     private val handler = Handler(Looper.getMainLooper())
+    private var captureThread: HandlerThread? = null
+    private var captureHandler: Handler? = null
 
     @Volatile
     private var isProcessing = false
+    @Volatile
+    private var isPolling = false
     private var attachedSessionId: Int = INVALID_SESSION
 
     private val pulseData = PulseFFTData()
@@ -51,6 +59,44 @@ class PulseAudioDataProcessor(private val context: Context) {
     private var audioManager: AudioManager? = null
     private var playbackCallback: AudioManager.AudioPlaybackCallback? = null
 
+    private val captureRunnable = object : Runnable {
+        override fun run() {
+            if (!isPolling) return
+            var status = Visualizer.ERROR
+            var captured: ByteArray? = null
+            synchronized(visualizerLock) {
+                val v = visualizer
+                val buf = fftBuffer
+                if (v != null && buf != null && isPolling) {
+                    status = try {
+                        v.getFft(buf)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "getFft failed", e)
+                        Visualizer.ERROR
+                    }
+                    if (status == Visualizer.SUCCESS) {
+                        captured = buf.copyOf()
+                    }
+                }
+            }
+            if (status == Visualizer.ERROR_DEAD_OBJECT) {
+                handler.post {
+                    if (isProcessing) {
+                        reattachVisualizer()
+                    }
+                }
+                return
+            }
+            captured?.let { fft ->
+                updateThrottle()
+                processFFTData(fft)
+            }
+            if (isPolling) {
+                captureHandler?.postDelayed(this, CAPTURE_INTERVAL_MS.coerceAtLeast(updateThrottle))
+            }
+        }
+    }
+
     interface DataListener {
         fun onDataUpdate(data: PulseData)
     }
@@ -60,32 +106,57 @@ class PulseAudioDataProcessor(private val context: Context) {
     }
 
     fun startCapture() {
-        if (isProcessing) return
+        if (isProcessing && isPolling) return
 
         audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         registerPlaybackCallback()
 
-        val session = preferredAudioSessionId()
-        if (!attachVisualizer(session) && session != 0) {
-            attachVisualizer(0)
+        val hasVisualizer = synchronized(visualizerLock) { visualizer != null }
+        if (hasVisualizer) {
+            val want = preferredAudioSessionId()
+            if (want > 0 && want != attachedSessionId) {
+                releaseVisualizer()
+                attachedSessionId = INVALID_SESSION
+                if (!attachVisualizer(want)) {
+                    attachVisualizer(0)
+                }
+            }
+        } else {
+            val session = preferredAudioSessionId()
+            if (!attachVisualizer(session) && session != 0) {
+                attachVisualizer(0)
+            }
         }
 
-        if (visualizer != null) {
+        val attached = synchronized(visualizerLock) { visualizer != null }
+        if (attached) {
             isProcessing = true
+            startPolling()
         } else {
+            isProcessing = false
             unregisterPlaybackCallback()
         }
     }
 
+    fun pauseCapture() {
+        stopPolling()
+        isProcessing = false
+        pulseData.reset()
+    }
+
     fun stopCapture() {
+        stopPolling()
         unregisterPlaybackCallback()
 
-        if (!isProcessing && visualizer == null) {
+        val hadVisualizer = synchronized(visualizerLock) { visualizer != null }
+        if (!isProcessing && !hadVisualizer) {
             attachedSessionId = INVALID_SESSION
+            stopCaptureThread()
             return
         }
 
         releaseVisualizer()
+        stopCaptureThread()
         attachedSessionId = INVALID_SESSION
         isProcessing = false
         pulseData.reset()
@@ -95,6 +166,43 @@ class PulseAudioDataProcessor(private val context: Context) {
         stopCapture()
         dataListener?.clear()
         dataListener = null
+    }
+
+    private fun startPolling() {
+        if (isPolling) return
+        if (captureThread == null) {
+            captureThread = HandlerThread("PulseCaptureThread").apply { start() }
+            captureHandler = Handler(captureThread!!.looper)
+        }
+        isPolling = true
+        captureHandler?.removeCallbacks(captureRunnable)
+        captureHandler?.post(captureRunnable)
+    }
+
+    private fun stopPolling() {
+        isPolling = false
+        captureHandler?.removeCallbacks(captureRunnable)
+    }
+
+    private fun stopCaptureThread() {
+        captureHandler?.removeCallbacks(captureRunnable)
+        captureHandler = null
+        captureThread?.quitSafely()
+        captureThread = null
+    }
+
+    private fun reattachVisualizer() {
+        releaseVisualizer()
+        attachedSessionId = INVALID_SESSION
+        val session = preferredAudioSessionId()
+        if (!attachVisualizer(session) && session != 0) {
+            attachVisualizer(0)
+        }
+        if (synchronized(visualizerLock) { visualizer != null }) {
+            startPolling()
+        } else {
+            isProcessing = false
+        }
     }
 
     private fun registerPlaybackCallback() {
@@ -133,6 +241,8 @@ class PulseAudioDataProcessor(private val context: Context) {
     private fun maybeRetargetVisualizer(configs: MutableList<AudioPlaybackConfiguration>) {
         if (!isProcessing) return
         val want = pickSessionIdFromConfigs(configs)
+        // Avoid tearing down an active music session on transient empty/non-media updates.
+        if (want <= 0 && attachedSessionId > 0) return
         val target = if (want > 0) want else 0
         if (target == attachedSessionId) return
 
@@ -142,22 +252,25 @@ class PulseAudioDataProcessor(private val context: Context) {
         if (!attachVisualizer(target) && target != 0) {
             attachVisualizer(0)
         }
-        if (visualizer == null) {
+        if (synchronized(visualizerLock) { visualizer == null }) {
+            stopPolling()
             isProcessing = false
         }
     }
 
     private fun releaseVisualizer() {
-        try {
-            visualizer?.apply {
-                enabled = false
-                setDataCaptureListener(null, 0, false, false)
-                release()
+        synchronized(visualizerLock) {
+            try {
+                visualizer?.apply {
+                    enabled = false
+                    release()
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "release visualizer", e)
             }
-        } catch (e: Exception) {
-            Log.w(TAG, "release visualizer", e)
+            visualizer = null
+            fftBuffer = null
         }
-        visualizer = null
     }
 
     private fun preferredAudioSessionId(): Int {
@@ -257,37 +370,17 @@ class PulseAudioDataProcessor(private val context: Context) {
     private fun attachVisualizer(sessionId: Int): Boolean {
         var v: Visualizer? = null
         return try {
+            val size = Visualizer.getCaptureSizeRange()[1]
             v = Visualizer(sessionId).apply {
                 // Starts enabled if another client already captures this session.
                 if (enabled) enabled = false
-                captureSize = Visualizer.getCaptureSizeRange()[1]
-                setDataCaptureListener(
-                    object : Visualizer.OnDataCaptureListener {
-                        override fun onWaveFormDataCapture(
-                            visualizer: Visualizer?,
-                            waveform: ByteArray?,
-                            samplingRate: Int
-                        ) {
-                        }
-
-                        override fun onFftDataCapture(
-                            visualizer: Visualizer?,
-                            fft: ByteArray?,
-                            samplingRate: Int
-                        ) {
-                            if (fft != null && fft.isNotEmpty()) {
-                                updateThrottle()
-                                processFFTData(fft)
-                            }
-                        }
-                    },
-                    Visualizer.getMaxCaptureRate() / 2,
-                    false,
-                    true
-                )
+                captureSize = size
                 enabled = true
             }
-            visualizer = v
+            synchronized(visualizerLock) {
+                visualizer = v
+                fftBuffer = ByteArray(size)
+            }
             attachedSessionId = sessionId
             true
         } catch (e: Exception) {
@@ -303,8 +396,9 @@ class PulseAudioDataProcessor(private val context: Context) {
             return
         }
         lastUpdateTime = currentTime
-        pulseData.updateFFTData(fftBytes)
         handler.post {
+            if (!isProcessing) return@post
+            pulseData.updateFFTData(fftBytes)
             dataListener?.get()?.onDataUpdate(pulseData)
         }
     }

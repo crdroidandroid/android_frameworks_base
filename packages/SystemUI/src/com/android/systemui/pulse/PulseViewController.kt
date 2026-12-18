@@ -237,10 +237,15 @@ class PulseViewController @Inject constructor(
     }
 
     private fun updateCapture() {
+        val anyPulseEnabled = settingsRepository.isAnyPulseEnabled()
         val running = pulseRunning || navPulseRunning
-        if (settingsRepository.isAnyPulseEnabled()
-                && (running || (hapticsMode > 1 && isMediaPlaying))) {
+        if (anyPulseEnabled && (running || (hapticsMode > 1 && isMediaPlaying))) {
             audioProcessor.startCapture()
+        } else if (anyPulseEnabled && isMediaPlaying) {
+            // Keep the Visualizer effect attached across lock/unlock/shade transitions while media
+            // is playing so the AIDL audio HAL doesn't drop buffers tearing down & recreating it.
+            audioProcessor.pauseCapture()
+            bassHaptics.reset()
         } else {
             audioProcessor.stopCapture()
             bassHaptics.reset()
