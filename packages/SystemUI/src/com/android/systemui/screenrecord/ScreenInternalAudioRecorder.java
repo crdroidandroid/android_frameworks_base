@@ -26,18 +26,22 @@ import android.media.MediaFormat;
 import android.media.MediaMuxer;
 import android.media.MediaRecorder;
 import android.media.projection.MediaProjection;
+import android.os.SystemClock;
 import android.util.Log;
 import android.util.MathUtils;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 
 /**
  * Recording internal audio
  */
 public class ScreenInternalAudioRecorder {
     private static String TAG = "ScreenAudioRecorder";
-    private static final int TIMEOUT = 500;
+    private static final int CODEC_POLL_US = 10_000;
+    private static final int CODEC_TIMEOUT_MS = 1_000;
+    private static final int MAX_SKEW_MS = 200;
     private static final float MIC_VOLUME_SCALE = 1.4f;
     private AudioRecord mAudioRecord;
     private AudioRecord mAudioRecordMic;
@@ -49,7 +53,7 @@ public class ScreenInternalAudioRecorder {
     private long mTotalBytes;
     private MediaMuxer mMuxer;
     private boolean mMic;
-    private boolean mStarted;
+    private volatile boolean mStarted;
 
     private int mTrackId = -1;
 
@@ -126,210 +130,254 @@ public class ScreenInternalAudioRecorder {
         mCodec.configure(medFormat,
                 null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
 
-        mThread = new Thread(() -> {
-            short[] bufferInternal = null;
-            short[] bufferMic = null;
-            byte[] buffer = new byte[size];
+        mThread = new Thread(this::record, "ScreenAudioRecorder");
+    }
 
-            if (mMic) {
-                bufferInternal = new short[size / 2];
-                bufferMic = new short[size / 2];
+    private void record() {
+        int frames = mAudioRecord.getBufferSizeInFrames();
+        if (mMic) {
+            frames = Math.min(frames, mAudioRecordMic.getBufferSizeInFrames());
+        }
+        int chunk = Math.max(1, frames / 2);
+        byte[] buffer = new byte[chunk * Short.BYTES];
+        if (mMic) {
+            if (!recordMixed(buffer, chunk)) {
+                return;
             }
-
-            int readBytes = 0;
-            int readShortsInternal = 0;
-            int offsetShortsInternal = 0;
-            int readShortsMic = 0;
-            int offsetShortsMic = 0;
+        } else {
             while (mStarted) {
-                if (mMic) {
-                    readShortsInternal = mAudioRecord.read(bufferInternal, offsetShortsInternal,
-                            bufferInternal.length - offsetShortsInternal);
-                    readShortsMic = mAudioRecordMic.read(
-                            bufferMic, offsetShortsMic, bufferMic.length - offsetShortsMic);
-
-                    // if both error, end the recording
-                    if (readShortsInternal < 0 && readShortsMic < 0) {
-                        break;
+                int bytes = mAudioRecord.read(buffer, 0, buffer.length);
+                if (bytes < 0) {
+                    if (mStarted) {
+                        Log.e(TAG, "Audio read error: " + bytes);
                     }
-
-                    // if one has an errors, fill its buffer with zeros and assume it is mute
-                    // with the same size as the other buffer
-                    if (readShortsInternal < 0) {
-                        readShortsInternal = readShortsMic;
-                        offsetShortsInternal = offsetShortsMic;
-                        java.util.Arrays.fill(bufferInternal, (short) 0);
-                    }
-
-                    if (readShortsMic < 0) {
-                        readShortsMic = readShortsInternal;
-                        offsetShortsMic = offsetShortsInternal;
-                        java.util.Arrays.fill(bufferMic, (short) 0);
-                    }
-
-                    // Add offset (previous unmixed values) to the buffer
-                    readShortsInternal += offsetShortsInternal;
-                    readShortsMic += offsetShortsMic;
-
-                    int minShorts = Math.min(readShortsInternal, readShortsMic);
-                    readBytes = minShorts * 2;
-
-                    // modify the volume
-                    // scale only mixed shorts
-                    scaleValues(bufferMic, minShorts, MIC_VOLUME_SCALE);
-                    // Mix the two buffers
-                    addAndConvertBuffers(bufferInternal, bufferMic, buffer, minShorts);
-
-                    // shift unmixed shorts to the beginning of the buffer
-                    shiftToStart(bufferInternal, minShorts, offsetShortsInternal);
-                    shiftToStart(bufferMic, minShorts, offsetShortsMic);
-
-                    // reset the offset for the next loop
-                    offsetShortsInternal = readShortsInternal - minShorts;
-                    offsetShortsMic = readShortsMic - minShorts;
-                } else {
-                    readBytes = mAudioRecord.read(buffer, 0, buffer.length);
-                }
-
-                //exit the loop when at end of stream
-                if (readBytes < 0) {
-                    Log.e(TAG, "read error " + readBytes +
-                            ", shorts internal: " + readShortsInternal +
-                            ", shorts mic: " + readShortsMic);
                     break;
                 }
-                encode(buffer, readBytes);
+                if (!encode(buffer, bytes)) {
+                    return;
+                }
             }
-            endStream();
-        });
-    }
-
-    /**
-     * moves all bits from start to end to the beginning of the array
-     */
-    private void shiftToStart(short[] target, int start, int end) {
-        for (int i = 0; i  < end - start; i++) {
-            target[i] = target[start + i];
         }
+        endStream();
     }
 
-    private void scaleValues(short[] buff, int len, float scale) {
-        for (int i = 0; i < len; i++) {
-            int newValue = (int) (buff[i] * scale);
-            buff[i] = (short) MathUtils.constrain(newValue, Short.MIN_VALUE, Short.MAX_VALUE);
+    private boolean recordMixed(byte[] buffer, int chunk) {
+        // Tolerate bursty input up to MAX_SKEW_MS before filling the lagging one with silence.
+        int skew = Math.max(chunk, mConfig.sampleRate * MAX_SKEW_MS / 1000);
+        short[] internal = new short[skew + chunk];
+        short[] mic = new short[skew + chunk];
+        long idleMs = Math.max(1, chunk * 1000L / (4 * mConfig.sampleRate));
+        int pendingInternal = 0;
+        int pendingMic = 0;
+        while (mStarted) {
+            int in = mAudioRecord.read(internal, pendingInternal, chunk,
+                    AudioRecord.READ_NON_BLOCKING);
+            int voice = mAudioRecordMic.read(mic, pendingMic, chunk, AudioRecord.READ_NON_BLOCKING);
+            if (in < 0 && voice < 0) {
+                if (mStarted) {
+                    Log.e(TAG, "Audio read errors: " + in + ", " + voice);
+                }
+                break;
+            }
+            if (in <= 0 && voice <= 0) {
+                SystemClock.sleep(idleMs);
+                continue;
+            }
+
+            int internalCount = pendingInternal + Math.max(in, 0);
+            int micCount = pendingMic + Math.max(voice, 0);
+            int available = Math.max(internalCount, micCount);
+            int paired = Math.min(internalCount, micCount);
+            // Do not let a stalled input block the other recorder indefinitely.
+            int mixed = in < 0 || voice < 0
+                    ? Math.min(available, chunk) : Math.max(paired, available - skew);
+            if (mixed > internalCount) {
+                Arrays.fill(internal, internalCount, mixed, (short) 0);
+                internalCount = mixed;
+            }
+            if (mixed > micCount) {
+                Arrays.fill(mic, micCount, mixed, (short) 0);
+                micCount = mixed;
+            }
+            mix(internal, mic, buffer, mixed);
+            if (!encode(buffer, mixed * Short.BYTES)) {
+                return false;
+            }
+            pendingInternal = internalCount - mixed;
+            pendingMic = micCount - mixed;
+            System.arraycopy(internal, mixed, internal, 0, pendingInternal);
+            System.arraycopy(mic, mixed, mic, 0, pendingMic);
         }
+        int tail = Math.max(pendingInternal, pendingMic);
+        if (tail > 0) {
+            Arrays.fill(internal, pendingInternal, tail, (short) 0);
+            Arrays.fill(mic, pendingMic, tail, (short) 0);
+            mix(internal, mic, buffer, tail);
+            return encode(buffer, tail * Short.BYTES);
+        }
+        return true;
     }
 
-    private void addAndConvertBuffers(short[] src1, short[] src2, byte[] dst, int sizeShorts) {
+    private void mix(short[] internal, short[] mic, byte[] dst, int sizeShorts) {
         for (int i = 0; i < sizeShorts; i++) {
-            int sum;
-            sum = (short) MathUtils.constrain(
-                    (int) src1[i] + (int) src2[i], Short.MIN_VALUE, Short.MAX_VALUE);
+            int voice = MathUtils.constrain((int) (mic[i] * MIC_VOLUME_SCALE),
+                    Short.MIN_VALUE, Short.MAX_VALUE);
+            int sum = MathUtils.constrain(internal[i] + voice, Short.MIN_VALUE, Short.MAX_VALUE);
             int byteIndex = i * 2;
             dst[byteIndex] = (byte) (sum & 0xff);
             dst[byteIndex + 1] = (byte) ((sum >> 8) & 0xff);
         }
     }
 
-    private void encode(byte[] buffer, int readBytes) {
-        int offset = 0;
-        while (readBytes > 0) {
-            int totalBytesRead = 0;
-            int bufferIndex = mCodec.dequeueInputBuffer(TIMEOUT);
-            if (bufferIndex < 0) {
-                writeOutput();
-                return;
+    private int acquireInputBuffer() {
+        long deadline = SystemClock.elapsedRealtime() + CODEC_TIMEOUT_MS;
+        do {
+            int index = mCodec.dequeueInputBuffer(CODEC_POLL_US);
+            if (index >= 0) {
+                return index;
             }
-            ByteBuffer buff = mCodec.getInputBuffer(bufferIndex);
-            buff.clear();
-            int bufferSize = buff.capacity();
-            int bytesToRead = readBytes > bufferSize ? bufferSize : readBytes;
-            totalBytesRead += bytesToRead;
-            readBytes -= bytesToRead;
-            buff.put(buffer, offset, bytesToRead);
-            offset += bytesToRead;
-            mCodec.queueInputBuffer(bufferIndex, 0, bytesToRead, mPresentationTime, 0);
-            mTotalBytes += totalBytesRead;
-            mPresentationTime = 1000000L * (mTotalBytes / 2) / mConfig.sampleRate;
+            writeOutput(false);
+        } while (SystemClock.elapsedRealtime() < deadline);
+        Log.e(TAG, "Timed out waiting for an AAC input buffer");
+        return MediaCodec.INFO_TRY_AGAIN_LATER;
+    }
 
-            writeOutput();
+    private boolean encode(byte[] buffer, int readBytes) {
+        int offset = 0;
+        while (offset < readBytes) {
+            int index = acquireInputBuffer();
+            if (index < 0) {
+                return false;
+            }
+            ByteBuffer input = mCodec.getInputBuffer(index);
+            input.clear();
+            int count = Math.min(readBytes - offset, input.remaining());
+            if (count == 0) {
+                Log.e(TAG, "Empty AAC input buffer");
+                return false;
+            }
+            input.put(buffer, offset, count);
+            mCodec.queueInputBuffer(index, 0, count, mPresentationTime, 0);
+            offset += count;
+            mTotalBytes += count;
+            mPresentationTime = 1000000L * (mTotalBytes / Short.BYTES) / mConfig.sampleRate;
+            writeOutput(false);
         }
+        return true;
     }
 
     private void endStream() {
-        int bufferIndex = mCodec.dequeueInputBuffer(TIMEOUT);
-        mCodec.queueInputBuffer(bufferIndex, 0, 0, mPresentationTime,
-                MediaCodec.BUFFER_FLAG_END_OF_STREAM);
-        writeOutput();
+        int index = acquireInputBuffer();
+        if (index >= 0) {
+            mCodec.queueInputBuffer(index, 0, 0, mPresentationTime,
+                    MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+            writeOutput(true);
+        }
     }
 
-    private void writeOutput() {
-        while (true) {
-            MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
-            int bufferIndex = mCodec.dequeueOutputBuffer(bufferInfo, TIMEOUT);
-            if (bufferIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+    private void writeOutput(boolean waitForEos) {
+        long deadline = SystemClock.elapsedRealtime() + CODEC_TIMEOUT_MS;
+        MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+        do {
+            int index = mCodec.dequeueOutputBuffer(info, waitForEos ? CODEC_POLL_US : 0);
+            if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                 mTrackId = mMuxer.addTrack(mCodec.getOutputFormat());
                 mMuxer.start();
-                continue;
+            } else if (index == MediaCodec.INFO_TRY_AGAIN_LATER) {
+                if (!waitForEos) {
+                    return;
+                }
+            } else if (index >= 0) {
+                try {
+                    if (mTrackId >= 0 && info.size > 0
+                            && (info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
+                        mMuxer.writeSampleData(mTrackId, mCodec.getOutputBuffer(index), info);
+                    }
+                } finally {
+                    mCodec.releaseOutputBuffer(index, false);
+                }
+                if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                    return;
+                }
             }
-            if (bufferIndex == MediaCodec.INFO_TRY_AGAIN_LATER) {
-                break;
-            }
-            if (mTrackId < 0) return;
-            ByteBuffer buff = mCodec.getOutputBuffer(bufferIndex);
-
-            if (!((bufferInfo.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
-                    && bufferInfo.size != 0)) {
-                mMuxer.writeSampleData(mTrackId, buff, bufferInfo);
-            }
-            mCodec.releaseOutputBuffer(bufferIndex, false);
-        }
+        } while (SystemClock.elapsedRealtime() < deadline);
+        Log.e(TAG, "Timed out draining AAC output");
     }
 
-    /**
-    * start recording
-     * @throws IllegalStateException if recording fails to initialize
-    */
-    public synchronized void start() throws IllegalStateException {
+    public synchronized void start() {
+        if (mThread == null) {
+            throw new IllegalStateException("Recording stopped and can't restart (single use)");
+        }
         if (mStarted) {
-            if (mThread == null) {
-                throw new IllegalStateException("Recording stopped and can't restart (single use)");
-            }
             throw new IllegalStateException("Recording already started");
         }
-        mStarted = true;
-        mAudioRecord.startRecording();
-        if (mMic) mAudioRecordMic.startRecording();
-        Log.d(TAG, "channel count " + mAudioRecord.getChannelCount());
-        mCodec.start();
-        if (mAudioRecord.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
-            throw new IllegalStateException("Audio recording failed to start");
+        try {
+            mCodec.start();
+            startInput(mAudioRecord);
+            if (mMic) {
+                startInput(mAudioRecordMic);
+            }
+            mStarted = true;
+            mThread.start();
+        } catch (RuntimeException e) {
+            mStarted = false;
+            release();
+            throw e;
         }
-        mThread.start();
     }
 
-    /**
-     * end recording
-     */
-    public synchronized void end() {
-        mStarted = false;
-        mAudioRecord.stop();
-        if (mMic) {
-            mAudioRecordMic.stop();
+    private static void startInput(AudioRecord input) {
+        input.startRecording();
+        if (input.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
+            throw new IllegalStateException("Audio recording failed to start");
         }
+    }
+
+    public synchronized void end() {
+        if (!mStarted) {
+            return;
+        }
+        // Keep the reader draining both inputs until they have stopped.
+        try {
+            if (mMic) {
+                mAudioRecordMic.stop();
+            }
+            mAudioRecord.stop();
+        } finally {
+            mStarted = false;
+            finishRecording();
+        }
+    }
+
+    private void finishRecording() {
+        boolean interrupted = false;
+        while (mThread.isAlive()) {
+            try {
+                mThread.join();
+            } catch (InterruptedException e) {
+                interrupted = true;
+            }
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+        }
+        try {
+            mCodec.stop();
+            if (mTrackId >= 0) {
+                mMuxer.stop();
+            }
+        } finally {
+            release();
+        }
+    }
+
+    private void release() {
+        mThread = null;
         mAudioRecord.release();
         if (mMic) {
             mAudioRecordMic.release();
         }
-        try {
-            mThread.join();
-        } catch (InterruptedException e) {
-            e.printStackTrace();
-        }
-        mCodec.stop();
         mCodec.release();
-        mMuxer.stop();
         mMuxer.release();
-        mThread = null;
     }
 }
