@@ -32,6 +32,7 @@ import com.android.systemui.qs.pipeline.shared.QSPipelineFlagsRepository
 import com.android.systemui.qs.pipeline.shared.TileSpec
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.statusbar.connectivity.ThemeIconController
+import com.android.systemui.statusbar.policy.ConfigurationController
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -55,6 +56,7 @@ constructor(
     private val tileServiceRequestControllerBuilder: TileServiceRequestController.Builder,
     @Application private val scope: CoroutineScope,
     dumpManager: DumpManager,
+    @ShadeDisplayAware configurationController: ConfigurationController,
 ) : QSHost, ThemeEngine.ThemeChangeListener {
 
     companion object {
@@ -68,6 +70,14 @@ constructor(
         // Redirect dump to the correct host (needed for CTS tests)
         dumpManager.registerCriticalDumpable(TAG, interactor)
         ThemeEngine.getInstance(context)?.addThemeChangeListener(this)
+        // Overlay changes (icon packs) swap resources without a theme engine event.
+        configurationController.addCallback(
+            object : ConfigurationController.ConfigurationListener {
+                override fun onThemeChanged() {
+                    ThemeIconController.onThemeChanged(interactor.currentQSTiles)
+                }
+            }
+        )
     }
 
     override fun onThemeChanged(category: String?) {
