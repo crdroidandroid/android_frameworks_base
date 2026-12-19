@@ -25,7 +25,6 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.pm.PackageManager;
 import android.content.res.Resources;
 import android.content.res.XmlResourceParser;
 import android.graphics.Bitmap;
@@ -41,7 +40,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.os.UserHandle;
-import android.provider.Settings;
 import android.util.AttributeSet;
 import android.util.DisplayUtils;
 import android.util.Log;
@@ -96,8 +94,6 @@ public class UdfpsAnimation extends ImageView {
 
     private final int mMaxBurnInOffsetX;
     private final int mMaxBurnInOffsetY;
-
-    private static final String UDFPS_ANIMATIONS_PACKAGE = "com.crdroid.udfps.animations";
 
     private final KeyguardStateController mKeyguardStateController;
     private final AuthController mAuthController;
@@ -174,45 +170,24 @@ public class UdfpsAnimation extends ImageView {
     }
 
     private void updateAnimationStyle() {
-        int value = Settings.System.getIntForUser(mContext.getContentResolver(),
-                Settings.System.UDFPS_ANIM_STYLE, 0, UserHandle.USER_CURRENT);
         mContext.getMainExecutor().execute(() -> {
-            updateAnimationStyle(value);
+            stopFrames();
+            releaseFrames();
+            setBackground(null);
+            if (loadFrames()) {
+                setBackground(mFrameDrawable);
+            }
         });
     }
 
-    private void updateAnimationStyle(int styleIdx) {
-        stopFrames();
-        releaseFrames();
-        setBackground(null);
-        if (styleIdx != 0 && loadFrames(styleIdx)) {
-            setBackground(mFrameDrawable);
-        }
-    }
-
-    private boolean loadFrames(int styleIdx) {
-        Resources mApkResources = null;
-        try {
-            mApkResources = mContext.getPackageManager().getResourcesForApplication(UDFPS_ANIMATIONS_PACKAGE);
-        } catch (PackageManager.NameNotFoundException e) {
-            Log.e(LOG_TAG, "Failed to load package resources", e);
-            return false;
-        }
-        String[] mStyleNames = null;
-        if (mApkResources != null) {
-            int res = mApkResources.getIdentifier("udfps_animation_styles",
-                    "array", UDFPS_ANIMATIONS_PACKAGE);
-            if (res == 0) return false;
-            mStyleNames = mApkResources.getStringArray(res);
-        }
-        if (mStyleNames == null || styleIdx >= mStyleNames.length) {
-            return false;
-        }
-        String drawableName = mStyleNames[styleIdx];
+    private boolean loadFrames() {
+        UdfpsThemes.Resource animation = UdfpsThemes.find(mContext,
+                UdfpsThemes.CATEGORY_ANIMATION, UdfpsThemes.ANIMATION);
+        if (animation == null) return false;
+        Resources mApkResources = animation.getResources();
+        int resId = animation.getId();
+        String drawableName = mApkResources.getResourceName(resId);
         if (DEBUG) Log.i(LOG_TAG, "Updating animation style to:" + drawableName);
-        int resId = mApkResources.getIdentifier(drawableName, "drawable", UDFPS_ANIMATIONS_PACKAGE);
-        if (DEBUG) Log.i(LOG_TAG, "Got resource id: "+ resId +" from package");
-        if (resId == 0) return false;
 
         ArrayList<int[]> frames = new ArrayList<>();
         boolean oneShot = false;

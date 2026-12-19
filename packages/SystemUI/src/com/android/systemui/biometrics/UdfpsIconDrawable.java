@@ -17,25 +17,19 @@
 package com.android.systemui.biometrics;
 
 import android.content.Context;
-import android.content.pm.PackageManager;
 import android.content.res.Resources;
 import android.database.ContentObserver;
 import android.graphics.ColorFilter;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
-import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.UserHandle;
 import android.provider.Settings;
-import android.util.Log;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.res.ResourcesCompat;
-
-import com.android.internal.util.crdroid.Utils;
-import com.android.systemui.res.R;
 
 /**
  * Abstract base class for drawable displayed when the finger is not touching the
@@ -43,53 +37,24 @@ import com.android.systemui.res.R;
  */
 public abstract class UdfpsIconDrawable extends Drawable {
 
-    private final String udfpsResourcesPackage = "com.crdroid.udfps.icons";
-
     @NonNull private final Context mContext;
     private Drawable mUdfpsDrawable;
-    private Resources udfpsRes;
-    private String[] mUdfpsIcons;
 
     private final ContentObserver mContentObserver = new ContentObserver(
             new Handler(Looper.getMainLooper())) {
         @Override
-        public void onChange(boolean selfChange, Uri uri) {
-            int selectedIcon = Settings.System.getIntForUser(mContext.getContentResolver(),
-                    Settings.System.UDFPS_ICON, 0, UserHandle.USER_CURRENT);
-            if (mUdfpsDrawable != null) {
-                mUdfpsDrawable.setCallback(null);  // Clear previous drawable callback to avoid leaks
-                mUdfpsDrawable = null;
-            }
-            mUdfpsDrawable = selectedIcon == 0 ? null
-                    : loadDrawable(udfpsRes, mUdfpsIcons[selectedIcon]);
+        public void onChange(boolean selfChange) {
+            loadDrawable();
             invalidateSelf();
         }
     };
 
     public UdfpsIconDrawable(@NonNull Context context) {
         mContext = context;
-        init();
-    }
-
-    private void init() {
-        if (Utils.isPackageInstalled(mContext, udfpsResourcesPackage)) {
-            try {
-                PackageManager pm = mContext.getPackageManager();
-                udfpsRes = pm.getResourcesForApplication(udfpsResourcesPackage);
-                int res = udfpsRes.getIdentifier("udfps_icons", "array", udfpsResourcesPackage);
-                mUdfpsIcons = udfpsRes.getStringArray(res);
-                Uri uri = Settings.System.getUriFor(Settings.System.UDFPS_ICON);
-                mContext.getContentResolver().registerContentObserver(
-                        uri, false, mContentObserver, UserHandle.USER_CURRENT);
-                // Load initial value
-                int selectedIcon = Settings.System.getIntForUser(mContext.getContentResolver(),
-                        Settings.System.UDFPS_ICON, 0, UserHandle.USER_CURRENT);
-                mUdfpsDrawable = selectedIcon == 0 ? null
-                        : loadDrawable(udfpsRes, mUdfpsIcons[selectedIcon]);
-            } catch (PackageManager.NameNotFoundException e) {
-                Log.e("UdfpsIconDrawable", "UDFPS package not found", e);
-            }
-        }
+        mContext.getContentResolver().registerContentObserver(
+                Settings.Secure.getUriFor(UdfpsThemes.SETTING), false, mContentObserver,
+                UserHandle.USER_ALL);
+        loadDrawable();
     }
 
     public void destroy() {
@@ -108,28 +73,21 @@ public abstract class UdfpsIconDrawable extends Drawable {
         return mUdfpsDrawable;
     }
 
-    private Drawable loadDrawable(Resources res, String resName) {
-        if (res == null || resName == null) {
-            return null;
-        }
-        int resId = res.getIdentifier(resName, "drawable", udfpsResourcesPackage);
-        return resId != 0 ? ResourcesCompat.getDrawable(res, resId, null) : null;
-    }
-
-    @Override
-    public void setBounds(int left, int top, int right, int bottom) {
+    private void loadDrawable() {
         if (mUdfpsDrawable != null) {
-            mUdfpsDrawable.setBounds(left , top, right, bottom);
+            mUdfpsDrawable.setCallback(null);
         }
-        invalidateSelf();
-    }
-
-    @Override
-    public void setBounds(Rect bounds) {
+        UdfpsThemes.Resource icon = UdfpsThemes.find(mContext, UdfpsThemes.CATEGORY_ICON,
+                UdfpsThemes.ICON);
+        try {
+            mUdfpsDrawable = icon == null ? null
+                    : ResourcesCompat.getDrawable(icon.getResources(), icon.getId(), null);
+        } catch (Resources.NotFoundException e) {
+            mUdfpsDrawable = null;
+        }
         if (mUdfpsDrawable != null) {
-            mUdfpsDrawable.setBounds(bounds);
+            mUdfpsDrawable.setBounds(getBounds());
         }
-        invalidateSelf();
     }
 
     @Override

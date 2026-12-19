@@ -20,8 +20,6 @@ import android.companion.virtualdevice.flags.Flags
 import android.content.Context
 import android.graphics.drawable.AnimatedStateListDrawable
 import android.graphics.drawable.AnimatedVectorDrawable
-import android.os.UserHandle
-import android.provider.Settings
 import android.util.AttributeSet
 import android.util.StateSet
 import android.view.Gravity
@@ -37,6 +35,7 @@ import com.airbnb.lottie.LottieDrawable
 import com.android.systemui.Dependency
 import com.android.systemui.biometrics.UdfpsFpIconDrawable
 import com.android.systemui.biometrics.UdfpsIconDrawable
+import com.android.systemui.biometrics.UdfpsThemes
 import com.android.systemui.common.ui.view.TouchHandlingView
 import com.android.systemui.log.TouchHandlingViewLogger
 import com.android.systemui.res.R
@@ -71,14 +70,7 @@ constructor(
 
     private var animatedIconDrawable: AnimatedStateListDrawable = AnimatedStateListDrawable()
 
-    private final val UDFPS_ICON: String =
-            "system:" + Settings.System.UDFPS_ICON
-
     private val fingerprintDrawable: UdfpsIconDrawable = UdfpsFpIconDrawable(context)
-
-    private val packageInstalled = com.android.internal.util.crdroid.Utils.isPackageInstalled(
-        context, "com.crdroid.udfps.icons"
-    )
 
     init {
         setupIconStates()
@@ -94,7 +86,7 @@ constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        tunerService.addTunable(this, UDFPS_ICON)
+        tunerService.addTunable(this, UdfpsThemes.SETTING)
     }
 
     override fun onDetachedFromWindow() {
@@ -104,7 +96,7 @@ constructor(
 
     override fun onTuningChanged(key: String?, value: String?) {
         when (key) {
-            UDFPS_ICON -> {
+            UdfpsThemes.SETTING -> {
                 iconView.setImageDrawable(null)
                 animatedIconDrawable = AnimatedStateListDrawable()
                 setupIconStates()
@@ -150,9 +142,7 @@ constructor(
      * - Drawable properties can be updated using ImageView properties like imageTintList.
      */
     private fun setupIconStates() {
-        val customUdfpsIcon = packageInstalled && (Settings.System.getIntForUser(
-            mContext.contentResolver, Settings.System.UDFPS_ICON, 0, UserHandle.USER_CURRENT
-        ) != 0)
+        val customUdfpsIcon = UdfpsThemes.hasIcon(context)
 
         // Lockscreen States
         // LOCK
