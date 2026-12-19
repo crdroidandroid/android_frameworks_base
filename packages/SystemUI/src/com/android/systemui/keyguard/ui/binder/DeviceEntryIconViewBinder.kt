@@ -35,6 +35,7 @@ import com.android.systemui.Dependency
 import com.android.systemui.Flags
 import com.android.systemui.Flags.enableLockscreenBlur
 import com.android.systemui.biometrics.UdfpsIconDrawable
+import com.android.systemui.biometrics.UdfpsThemes
 import com.android.systemui.common.ui.view.BackgroundBlurAlphaSync
 import com.android.systemui.common.ui.view.TouchHandlingView
 import com.android.systemui.keyguard.ui.view.DeviceEntryIconView
@@ -63,15 +64,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
-import android.provider.Settings
-import android.os.UserHandle
-import com.android.internal.util.crdroid.Utils
 
 object DeviceEntryIconViewBinder {
     private const val TAG = "DeviceEntryIconViewBinder"
-
-    private final val UDFPS_ICON: String =
-            "system:" + Settings.System.UDFPS_ICON
 
     /**
      * Updates UI for:
@@ -97,10 +92,6 @@ object DeviceEntryIconViewBinder {
     ): DisposableHandle {
         val disposables = DisposableHandles()
 
-        val packageInstalled = Utils.isPackageInstalled(
-            view.context, "com.crdroid.udfps.icons"
-        )
-
         val tunerScope =
             CoroutineScope(
                 applicationScope.coroutineContext +
@@ -111,12 +102,12 @@ object DeviceEntryIconViewBinder {
         val shouldUseCustomUdfpsIcon: StateFlow<Boolean> = callbackFlow {
             val callback = object : TunerService.Tunable {
                 override fun onTuningChanged(key: String, newValue: String?) {
-                    if (key == UDFPS_ICON) {
-                        trySend(TunerService.parseIntegerSwitch(newValue, false)).isSuccess
+                    if (key == UdfpsThemes.SETTING) {
+                        trySend(UdfpsThemes.hasIcon(view.context, newValue)).isSuccess
                     }
                 }
             }
-            Dependency.get(TunerService::class.java).addTunable(callback, UDFPS_ICON)
+            Dependency.get(TunerService::class.java).addTunable(callback, UdfpsThemes.SETTING)
 
             awaitClose { Dependency.get(TunerService::class.java).removeTunable(callback) }
         }.stateIn(
@@ -180,7 +171,7 @@ object DeviceEntryIconViewBinder {
                 repeatOnLifecycle(Lifecycle.State.CREATED) {
                     launch("$TAG#viewModel.useBackgroundProtection") {
                         viewModel.useBackgroundProtection.collect { useBackgroundProtection ->
-                            if (shouldUseCustomUdfpsIcon.value && packageInstalled) {
+                            if (shouldUseCustomUdfpsIcon.value) {
                                 bgView.visibility = View.GONE
                             } else {
                                 bgView.visibility = if (useBackgroundProtection) View.VISIBLE else View.GONE
@@ -189,7 +180,7 @@ object DeviceEntryIconViewBinder {
                     }
                     launch("$TAG#shouldUseCustomUdfpsIcon") {
                         shouldUseCustomUdfpsIcon.collect { useCustomIcon ->
-                            if (useCustomIcon && packageInstalled) {
+                            if (useCustomIcon) {
                                 bgView.visibility = View.GONE
                             } else {
                                 bgView.visibility = if (viewModel.useBackgroundProtection.value) View.VISIBLE else View.GONE
@@ -386,7 +377,7 @@ object DeviceEntryIconViewBinder {
                     }
                     launch("$TAG#bgViewModel.color") {
                         bgViewModel.color.collect { color ->
-                            if (!shouldUseCustomUdfpsIcon.value || !packageInstalled) {
+                            if (!shouldUseCustomUdfpsIcon.value) {
                                 bgView.imageTintList = ColorStateList.valueOf(color)
                             } else {
                                 bgView.imageTintList = null

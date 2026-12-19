@@ -18,20 +18,18 @@
 package com.android.systemui.keyguard.ui.binder
 
 import android.content.res.ColorStateList
-import android.provider.Settings
-import android.os.UserHandle
 import android.view.View
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.systemui.Dependency
 import com.android.systemui.biometrics.UdfpsIconDrawable
+import com.android.systemui.biometrics.UdfpsThemes
 import com.android.systemui.keyguard.ui.view.DeviceEntryIconView
 import com.android.systemui.keyguard.ui.viewmodel.AlternateBouncerUdfpsIconViewModel
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.tuner.TunerService
-import com.android.internal.util.crdroid.Utils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.StateFlow
@@ -42,28 +40,21 @@ import kotlinx.coroutines.launch
 
 object AlternateBouncerUdfpsViewBinder {
 
-    private final val UDFPS_ICON: String =
-            "system:" + Settings.System.UDFPS_ICON
-
     /** Updates UI for the UDFPS icon on the alternate bouncer. */
     @JvmStatic
     fun bind(applicationScope: CoroutineScope, view: DeviceEntryIconView, viewModel: AlternateBouncerUdfpsIconViewModel) {
         val fgIconView = view.iconView
         val bgView = view.bgView
 
-        val packageInstalled = Utils.isPackageInstalled(
-            view.context, "com.crdroid.udfps.icons"
-        )
-
         val shouldUseCustomUdfpsIcon: StateFlow<Boolean> = callbackFlow {
             val callback = object : TunerService.Tunable {
                 override fun onTuningChanged(key: String, newValue: String?) {
-                    if (key == UDFPS_ICON) {
-                        trySend(TunerService.parseIntegerSwitch(newValue, false)).isSuccess
+                    if (key == UdfpsThemes.SETTING) {
+                        trySend(UdfpsThemes.hasIcon(view.context, newValue)).isSuccess
                     }
                 }
             }
-            Dependency.get(TunerService::class.java).addTunable(callback, UDFPS_ICON)
+            Dependency.get(TunerService::class.java).addTunable(callback, UdfpsThemes.SETTING)
 
             awaitClose { Dependency.get(TunerService::class.java).removeTunable(callback) }
         }.stateIn(
@@ -121,7 +112,7 @@ object AlternateBouncerUdfpsViewBinder {
         bgView.repeatWhenAttached {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch("$TAG#viewModel.bgColor") {
-                    if (!shouldUseCustomUdfpsIcon.value || !packageInstalled) {
+                    if (!shouldUseCustomUdfpsIcon.value) {
                         viewModel.bgColor.collect { color ->
                             bgView.imageTintList = ColorStateList.valueOf(color)
                         }
