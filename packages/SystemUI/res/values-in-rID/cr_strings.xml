@@ -84,15 +84,15 @@
     <string name="ax_dynamic_bar_hotspot_devices"><xliff:g id="count" example="3">%d</xliff:g> perangkat</string>
     <string name="ax_dynamic_bar_wireless_charging">Pengisian Nirkabel</string>
     <string name="ax_dynamic_bar_until_full">sampai penuh</string>
-    <string name="ax_dynamic_bar_charger_current">Current</string>
-    <string name="ax_dynamic_bar_charger_power">Power</string>
-    <string name="ax_dynamic_bar_charger_voltage">Voltage</string>
-    <string name="ax_dynamic_bar_charger_temperature">Temp</string>
+    <string name="ax_dynamic_bar_charger_current">Arus</string>
+    <string name="ax_dynamic_bar_charger_power">Daya</string>
+    <string name="ax_dynamic_bar_charger_voltage">Voltase</string>
+    <string name="ax_dynamic_bar_charger_temperature">Suhu</string>
     <string name="ax_dynamic_bar_battery_saver">Penghemat Baterai</string>
     <string name="ax_dynamic_bar_call">Hubungi</string>
     <string name="ax_dynamic_bar_incoming_call">Panggilan Masuk</string>
     <string name="ax_dynamic_bar_call_speaker">Speaker</string>
-    <string name="ax_dynamic_bar_call_mute">Mute</string>
+    <string name="ax_dynamic_bar_call_mute">Senyap</string>
     <string name="ax_dynamic_bar_connected">Tersambung</string>
     <string name="ax_dynamic_bar_disconnect">Putuskan</string>
     <string name="ax_dynamic_bar_no_devices">Tidak ada perangkat</string>
@@ -196,6 +196,7 @@
     <string name="usage_data_weekly">digunakan minggu ini</string>
     <string name="usage_data_default_suffix">Data</string>
     <string name="usage_wifi_default_suffix">Wi-Fi</string>
+    <string name="usage_data_open_settings_a11y_action">Buka setelan penggunaan data</string>
     <!-- Kill button in notification guts -->
     <string name="force_stop_dlg_title">Paksa berhenti?</string>
     <string name="force_stop_dlg_text">Jika Anda menghentikan paksa aplikasi, kemungkinan akan terjadi gagal fungsi.</string>
