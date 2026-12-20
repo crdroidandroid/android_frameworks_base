@@ -28,6 +28,7 @@
 
     <dimen name="volume_tool_tip_top_margin">12dp</dimen>
     <dimen name="volume_row_slider_height">128dp</dimen>
+    <dimen name="volume_dialog_slider_height">@dimen/volume_row_slider_height</dimen>
 
     <!-- width of ImmersiveModeConfirmation (-1 for match_parent) -->
     <dimen name="immersive_mode_cling_width">500dp</dimen>
