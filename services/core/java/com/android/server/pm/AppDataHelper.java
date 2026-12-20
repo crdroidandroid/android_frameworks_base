@@ -54,6 +54,7 @@ import com.android.server.pm.pkg.AndroidPackage;
 import com.android.server.pm.pkg.PackageStateInternal;
 import com.android.server.pm.pkg.PackageUserStateInternal;
 import com.android.server.pm.pkg.SELinuxUtil;
+import com.android.server.wm.AxSandboxService;
 
 import dalvik.system.VMRuntime;
 
@@ -405,6 +406,26 @@ public class AppDataHelper {
     }
 
     /**
+     * Sandbox moves its vault out of the pre-rebrand package's CE data on first use, so keep
+     * that data around until it has done so.
+     */
+    static boolean isLegacySandboxData(Computer snapshot, String packageName, int userId) {
+        if (!AxSandboxService.LEGACY_SANDBOX_PACKAGE.equals(packageName)) {
+            return false;
+        }
+        final PackageStateInternal ps =
+                snapshot.getPackageStateInternal(AxSandboxService.SANDBOX_PACKAGE);
+        return ps != null && (userId == UserHandle.USER_ALL
+                || ps.getUserStateOrDefault(userId).isInstalled());
+    }
+
+    private static boolean hasPendingLegacySandboxVault(Computer snapshot, File dir, int userId) {
+        return isLegacySandboxData(snapshot, dir.getName(), userId)
+                && (new File(dir, "files/vault").isDirectory()
+                        || new File(dir, "databases/vault.db").isFile());
+    }
+
+    /**
      * Reconcile all app data on given mounted volume.
      * <p>
      * Destroys app data that isn't expected, either due to uninstallation or
@@ -448,6 +469,9 @@ public class AppDataHelper {
                     // Identify the corresponding packageName for the -pcc directory
                     packageName = packageName.substring(
                             0, packageName.lastIndexOf(Environment.PCC_DATA_DIRECTORY_SUFFIX));
+                }
+                if (hasPendingLegacySandboxVault(snapshot, file, userId)) {
+                    continue;
                 }
                 try {
                     assertPackageStorageValid(snapshot, volumeUuid, packageName, userId);
