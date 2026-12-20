@@ -885,7 +885,9 @@ public class PackageInstallerService extends IPackageInstaller.Stub implements
             }
             // Reset the field as this is a one-off request.
             mDisableVerificationForUid = INVALID_UID;
-        } else if ((params.installFlags & ADB_DEV_MODE) != ADB_DEV_MODE) {
+        } else if ((params.installFlags & ADB_DEV_MODE) != ADB_DEV_MODE
+                && snapshot.checkUidSignatures(callingUid, Process.SYSTEM_UID)
+                        != PackageManager.SIGNATURE_MATCH) {
             // Only tools under specific conditions (test app installed through ADB, and
             // verification disabled flag specified) can disable verification.
             params.installFlags &= ~PackageManager.INSTALL_DISABLE_VERIFICATION;
