@@ -24,6 +24,7 @@ import android.app.ActivityManager.ProcessState;
 import android.net.Network;
 import android.os.PowerExemptionManager.ReasonCode;
 import android.telephony.SubscriptionPlan;
+import android.util.SparseArray;
 
 import java.util.Set;
 
@@ -100,6 +101,12 @@ public abstract class NetworkPolicyManagerInternal {
 
     /** Informs that the Low Power Standby allowlist has changed */
     public abstract void setLowPowerStandbyAllowlist(int[] uids);
+
+    /**
+     * Updates the per-user set of packages whose network access is restricted by AxSandbox.
+     */
+    public abstract void setSandboxNetworkRestrictedPackages(
+            SparseArray<Set<String>> packagesByUser);
 
     /** Update the {@code blockedReasons} taking into account the {@code procState} of the uid */
     public static int updateBlockedReasonsWithProcState(int blockedReasons,
