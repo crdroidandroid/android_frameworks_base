@@ -161,17 +161,12 @@ constructor(
                         bottom = insetsValues.bottom,
                     )
                     if (isVolumeDialogVertical) {
-                        val minTopMargin =
-                            view.context.resources.getDimensionPixelSize(
-                                R.dimen.volume_dialog_button_size
-                            ) +
-                                view.context.resources.getDimensionPixelSize(
-                                    R.dimen.volume_dialog_components_spacing
-                                )
-                        mainSliderContainer?.updateMargin(
-                            top = (minTopMargin - view.paddingTop).coerceAtLeast(0),
-                            bottom = 0,
-                        )
+                        val ringerMargin = with(view.resources) {
+                            getDimensionPixelSize(R.dimen.volume_dialog_button_size) +
+                                getDimensionPixelSize(R.dimen.volume_dialog_components_spacing) +
+                                getDimensionPixelSize(R.dimen.volume_dialog_background_margin)
+                        }
+                        mainSliderContainer?.updateMargin(top = ringerMargin)
                     } else {
                         mainSliderContainer?.updateMargin(
                             left = getSliderHorizontalMargin() - view.paddingLeft,
