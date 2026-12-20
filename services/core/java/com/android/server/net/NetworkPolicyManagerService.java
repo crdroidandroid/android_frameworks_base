@@ -788,6 +788,12 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
     @GuardedBy("mUidRulesFirstLock")
     private final SparseArray<Set<Integer>> mMeteredRestrictedUids = new SparseArray<>();
 
+    @GuardedBy("mUidRulesFirstLock")
+    private final SparseArray<Set<String>> mSandboxRestrictedPackages = new SparseArray<>();
+
+    @GuardedBy("mUidRulesFirstLock")
+    private final SparseBooleanArray mSandboxRestrictedUids = new SparseBooleanArray();
+
     private final RemoteCallbackList<INetworkPolicyListener>
             mListeners = new RemoteCallbackList<>();
 
@@ -1194,6 +1200,7 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
                         writePolicyAL();
                     }
 
+                    recomputeSandboxRestrictedUidsUL();
                     enableFirewallChainUL(FIREWALL_CHAIN_BACKGROUND, true);
                     setRestrictBackgroundUL(mLoadedRestrictBackground, "init_service");
                     updateRulesForGlobalChangeAL(false);
@@ -1328,15 +1335,32 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
     }
 
     @GuardedBy("mUidRulesFirstLock")
+    private int getAllowedTransportsPackedForUidUL(int uid, int policy) {
+        if (mSandboxRestrictedUids.get(uid, false)) {
+            return 0;
+        }
+        return getAllowedTransportsPackedForUidPolicy(policy);
+    }
+
+    @GuardedBy("mUidRulesFirstLock")
     private void sendUidsAllowedTransportsUL() {
-        final int size = mUidPolicy.size();
+        final SparseIntArray merged = new SparseIntArray(
+                mUidPolicy.size() + mSandboxRestrictedUids.size());
+        for (int i = 0; i < mUidPolicy.size(); i++) {
+            final int uid = mUidPolicy.keyAt(i);
+            merged.put(uid, getAllowedTransportsPackedForUidUL(uid, mUidPolicy.valueAt(i)));
+        }
+        for (int i = 0; i < mSandboxRestrictedUids.size(); i++) {
+            if (mSandboxRestrictedUids.valueAt(i)) {
+                merged.put(mSandboxRestrictedUids.keyAt(i), 0);
+            }
+        }
+        final int size = merged.size();
         final int[] uids = new int[size];
         final long[] allowedTransportsPacked = new long[size];
         for (int i = 0; i < size; i++) {
-            final int uid = mUidPolicy.keyAt(i);
-            final int policy = mUidPolicy.valueAt(i);
-            uids[i] = uid;
-            allowedTransportsPacked[i] = getAllowedTransportsPackedForUidPolicy(policy);
+            uids[i] = merged.keyAt(i);
+            allowedTransportsPacked[i] = merged.valueAt(i);
         }
         dispatchUidsAllowedTransportsUL(uids, allowedTransportsPacked);
     }
@@ -1531,9 +1555,18 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
                 // Clear the cache for the app
                 synchronized (mUidRulesFirstLock) {
                     mInternetPermissionMap.delete(uid);
+                    final boolean wasRestrictedChain = isRestrictedChainEnabledUL();
+                    recomputeSandboxRestrictedUidsUL();
+                    if (mSandboxRestrictedUids.get(uid, false)) {
+                        dispatchUidsAllowedTransportsUL(
+                                new int[] { uid }, new long[] { 0L });
+                    }
                     if (!hasInternetPermissionUL(uid) && !isSystemApp(uid)) {
                         Slog.i(TAG, "ACTION_PACKAGE_ADDED for uid=" + uid + ", no INTERNET");
                         addUidPolicy(uid, POLICY_REJECT_ALL);
+                    }
+                    if (wasRestrictedChain != isRestrictedChainEnabledUL()) {
+                        updateRestrictedModeAllowlistUL();
                     }
                     updateRestrictionRulesForUidUL(uid);
                 }
@@ -1593,6 +1626,15 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
                         // Removing outside removeUserStateUL since that can also be called when
                         // user resets app preferences.
                         mMeteredRestrictedUids.remove(userId);
+                        final boolean wasRestrictedChain = isRestrictedChainEnabledUL();
+                        if (action == ACTION_USER_REMOVED) {
+                            mSandboxRestrictedPackages.remove(userId);
+                        }
+                        recomputeSandboxRestrictedUidsUL();
+                        if (mNetworkManagerReady
+                                && wasRestrictedChain != isRestrictedChainEnabledUL()) {
+                            updateRestrictedModeAllowlistUL();
+                        }
                         if (action == ACTION_USER_ADDED) {
                             // Add apps that are allowed by default.
                             addDefaultRestrictBackgroundAllowlistUidsUL(userId);
@@ -3670,8 +3712,8 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
             }
         }
 
-        final long lastAllowedTransportsPacked = getAllowedTransportsPackedForUidPolicy(oldPolicy);
-        final long allowedTransportsPacked = getAllowedTransportsPackedForUidPolicy(policy);
+        final long lastAllowedTransportsPacked = getAllowedTransportsPackedForUidUL(uid, oldPolicy);
+        final long allowedTransportsPacked = getAllowedTransportsPackedForUidUL(uid, policy);
 
         if (lastAllowedTransportsPacked != allowedTransportsPacked) {
             dispatchUidsAllowedTransportsUL(new int[] { uid },
@@ -5169,9 +5211,15 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
      * updates restricted mode state / access for all apps
      * Called on initialization and when restricted mode is enabled / disabled.
      */
+    @GuardedBy("mUidRulesFirstLock")
+    private boolean isRestrictedChainEnabledUL() {
+        return mRestrictedNetworkingMode || mSandboxRestrictedUids.size() > 0;
+    }
+
     @VisibleForTesting
     @GuardedBy("mUidRulesFirstLock")
     void updateRestrictedModeAllowlistUL() {
+        final boolean chainEnabled = isRestrictedChainEnabledUL();
         final SparseIntArray uidRules = new SparseIntArray();
         forEachUid("updateRestrictedModeAllowlist", uid -> {
             synchronized (mUidRulesFirstLock) {
@@ -5186,11 +5234,11 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
                 }
             }
         });
-        if (mRestrictedNetworkingMode) {
+        if (chainEnabled) {
             // firewall rules only need to be set when this mode is being enabled.
             setUidFirewallRulesUL(FIREWALL_CHAIN_RESTRICTED, uidRules);
         }
-        enableFirewallChainUL(FIREWALL_CHAIN_RESTRICTED, mRestrictedNetworkingMode);
+        enableFirewallChainUL(FIREWALL_CHAIN_RESTRICTED, chainEnabled);
     }
 
     // updates restricted mode state / access for a single app / uid.
@@ -5201,7 +5249,7 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
 
         // if restricted networking mode is on, and the app has an access exemption, the uid rule
         // will not change, but the firewall rule will have to be updated.
-        if (mRestrictedNetworkingMode) {
+        if (isRestrictedChainEnabledUL()) {
             // Note: setUidFirewallRule also updates mUidFirewallRestrictedModeRules.
             // In this case, default firewall rules can also be added.
             long token = Binder.clearCallingIdentity();
@@ -5216,8 +5264,9 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
 
     @GuardedBy("mUidRulesFirstLock")
     private int updateBlockedReasonsForRestrictedModeUL(int uid) {
-        final boolean isBlockedOnAllNetworks = isUidBlockedOnAllNetworks(uid);
-        final boolean hasRestrictedModeAccess = hasRestrictedModeAccess(uid)
+        final boolean isSandboxBlocked = mSandboxRestrictedUids.get(uid, false);
+        final boolean isBlockedOnAllNetworks = isUidBlockedOnAllNetworks(uid) || isSandboxBlocked;
+        final boolean hasRestrictedModeAccess = (!isSandboxBlocked && hasRestrictedModeAccess(uid))
                 || !isBlockedOnAllNetworks;
         final int oldEffectiveBlockedReasons;
         final int newEffectiveBlockedReasons;
@@ -5226,7 +5275,7 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
             final UidBlockedState uidBlockedState = getOrCreateUidBlockedStateForUid(
                     mUidBlockedState, uid);
             oldEffectiveBlockedReasons = uidBlockedState.effectiveBlockedReasons;
-            if (mRestrictedNetworkingMode) {
+            if (mRestrictedNetworkingMode || isSandboxBlocked) {
                 uidBlockedState.blockedReasons |= BLOCKED_REASON_RESTRICTED_MODE;
             } else {
                 uidBlockedState.blockedReasons &= ~BLOCKED_REASON_RESTRICTED_MODE;
@@ -5921,6 +5970,14 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
         mUidState.delete(uid);
         mActivityManagerInternal.onUidBlockedReasonsChanged(uid, BLOCKED_REASON_NONE);
         mUidPolicy.delete(uid);
+        if (mSandboxRestrictedUids.get(uid, false)) {
+            mSandboxRestrictedUids.delete(uid);
+            dispatchUidsAllowedTransportsUL(
+                    new int[] { uid }, new long[] { ALL_VALID_TRANSPORTS });
+            if (mNetworkManagerReady && !isRestrictedChainEnabledUL()) {
+                updateRestrictedModeAllowlistUL();
+            }
+        }
         mUidFirewallStandbyRules.delete(uid);
         mBackgroundTransitioningUids.delete(uid);
         mPowerSaveWhitelistExceptIdleAppIds.delete(uid);
@@ -6479,8 +6536,11 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
                     // First notify internal listeners...
                     final int length = mListeners.beginBroadcast();
                     final int[] uids = new int[] { uid };
-                    final long[] allowedTransports =
-                            new long[] { getAllowedTransportsPackedForUidPolicy(policy) };
+                    final long packedTransports;
+                    synchronized (mUidRulesFirstLock) {
+                        packedTransports = getAllowedTransportsPackedForUidUL(uid, policy);
+                    }
+                    final long[] allowedTransports = new long[] { packedTransports };
                     for (int i = 0; i < length; i++) {
                         final INetworkPolicyListener listener = mListeners.getBroadcastItem(i);
                         dispatchUidPoliciesChanged(listener, uid, policy);
@@ -7245,6 +7305,12 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
         }
 
         @Override
+        public void setSandboxNetworkRestrictedPackages(
+                SparseArray<Set<String>> packagesByUser) {
+            setSandboxNetworkRestrictedPackagesInternal(packagesByUser);
+        }
+
+        @Override
         public void setLowPowerStandbyActive(boolean active) {
             Trace.traceBegin(Trace.TRACE_TAG_NETWORK, "setLowPowerStandbyActive");
             try {
@@ -7303,6 +7369,96 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
                     updateRuleForLowPowerStandbyUL(changedUid);
                 }
             }
+        }
+    }
+
+    @GuardedBy("mUidRulesFirstLock")
+    private void recomputeSandboxRestrictedUidsUL() {
+        mSandboxRestrictedUids.clear();
+        for (int i = 0; i < mSandboxRestrictedPackages.size(); i++) {
+            final int userId = mSandboxRestrictedPackages.keyAt(i);
+            final Set<String> pkgs = mSandboxRestrictedPackages.valueAt(i);
+            if (pkgs == null) continue;
+            for (String pkg : pkgs) {
+                final int uid = getUidForPackage(pkg, userId);
+                if (uid >= 0) {
+                    mSandboxRestrictedUids.put(uid, true);
+                }
+            }
+        }
+    }
+
+    private void setSandboxNetworkRestrictedPackagesInternal(
+            SparseArray<Set<String>> packagesByUser) {
+        final long token = Binder.clearCallingIdentity();
+        try {
+            synchronized (mUidRulesFirstLock) {
+                final boolean wasChainEnabled = isRestrictedChainEnabledUL();
+                final ArraySet<Integer> oldUids = new ArraySet<>(mSandboxRestrictedUids.size());
+                for (int i = 0; i < mSandboxRestrictedUids.size(); i++) {
+                    if (mSandboxRestrictedUids.valueAt(i)) {
+                        oldUids.add(mSandboxRestrictedUids.keyAt(i));
+                    }
+                }
+
+                mSandboxRestrictedPackages.clear();
+                if (packagesByUser != null) {
+                    for (int i = 0; i < packagesByUser.size(); i++) {
+                        final Set<String> pkgs = packagesByUser.valueAt(i);
+                        if (pkgs != null && !pkgs.isEmpty()) {
+                            mSandboxRestrictedPackages.put(
+                                    packagesByUser.keyAt(i), new ArraySet<>(pkgs));
+                        }
+                    }
+                }
+                recomputeSandboxRestrictedUidsUL();
+
+                final ArraySet<Integer> changedUids = new ArraySet<>();
+                for (int i = 0; i < oldUids.size(); i++) {
+                    final int uid = oldUids.valueAt(i);
+                    if (!mSandboxRestrictedUids.get(uid, false)) {
+                        changedUids.add(uid);
+                    }
+                }
+                for (int i = 0; i < mSandboxRestrictedUids.size(); i++) {
+                    if (mSandboxRestrictedUids.valueAt(i)) {
+                        final int uid = mSandboxRestrictedUids.keyAt(i);
+                        if (!oldUids.contains(uid)) {
+                            changedUids.add(uid);
+                        }
+                    }
+                }
+
+                final boolean chainChanged = wasChainEnabled != isRestrictedChainEnabledUL();
+                if (!mNetworkManagerReady || (changedUids.isEmpty() && !chainChanged)) {
+                    return;
+                }
+
+                final int count = changedUids.size();
+                if (count > 0) {
+                    final int[] uidArray = new int[count];
+                    final long[] transportsArray = new long[count];
+                    for (int i = 0; i < count; i++) {
+                        final int uid = changedUids.valueAt(i);
+                        uidArray[i] = uid;
+                        transportsArray[i] = getAllowedTransportsPackedForUidUL(
+                                uid, mUidPolicy.get(uid, POLICY_NONE));
+                    }
+                    dispatchUidsAllowedTransportsUL(uidArray, transportsArray);
+
+                    if (!chainChanged) {
+                        for (int i = 0; i < count; i++) {
+                            updateRestrictedModeForUidUL(uidArray[i]);
+                        }
+                    }
+                }
+
+                if (chainChanged) {
+                    updateRestrictedModeAllowlistUL();
+                }
+            }
+        } finally {
+            Binder.restoreCallingIdentity(token);
         }
     }
 
