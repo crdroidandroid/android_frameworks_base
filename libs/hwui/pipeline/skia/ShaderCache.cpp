@@ -203,6 +203,11 @@ void ShaderCache::store(const SkData& key, const SkData& data, const SkString& /
     size_t keySize = key.size();
     if (keySize == 0 || valueSize == 0 || valueSize >= maxValueSize) {
         ALOGW("ShaderCache::store: sizes %d %d not allowed", (int)keySize, (int)valueSize);
+        if (mInStoreVkPipelineInProgress) {
+            // Don't fetch the pipeline cache again on every flush, it only grows. The next
+            // shader that gets stored triggers another try.
+            mTryToStorePipelineCache = false;
+        }
         return;
     }
 
