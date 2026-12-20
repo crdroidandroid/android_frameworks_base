@@ -33,7 +33,6 @@ import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
-import android.graphics.Point;
 import android.graphics.drawable.Drawable;
 import android.hardware.fingerprint.FingerprintSensorPropertiesInternal;
 import android.os.Handler;
@@ -52,7 +51,6 @@ import android.graphics.Rect;
 
 import com.android.systemui.Dependency;
 import com.android.systemui.res.R;
-import com.android.systemui.biometrics.AuthController;
 import com.android.systemui.plugins.statusbar.StatusBarStateController;
 import com.android.systemui.statusbar.policy.KeyguardStateController;
 
@@ -109,7 +107,6 @@ public class UdfpsAnimation extends ImageView {
     private final int mMaxBurnInOffsetY;
 
     private final KeyguardStateController mKeyguardStateController;
-    private final AuthController mAuthController;
     private final FingerprintSensorPropertiesInternal mProps;
 
     private boolean mAnimationAdded = false;
@@ -136,10 +133,9 @@ public class UdfpsAnimation extends ImageView {
     };
 
     public UdfpsAnimation(Context context, WindowManager windowManager,
-           FingerprintSensorPropertiesInternal props, AuthController authController) {
+           FingerprintSensorPropertiesInternal props) {
         super(context);
         mContext = context;
-        mAuthController = authController;
         mProps = props;
 
         mWindowManager = windowManager;
@@ -163,7 +159,11 @@ public class UdfpsAnimation extends ImageView {
         mAnimParams.flags =  WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                 | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
-        mAnimParams.gravity = Gravity.TOP | Gravity.CENTER;
+        mAnimParams.gravity = Gravity.TOP | Gravity.LEFT;
+        // Position against the whole display, not the area below the status bar.
+        mAnimParams.setFitInsetsTypes(0);
+        mAnimParams.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
 
         updatePosition();
 
@@ -417,26 +417,18 @@ public class UdfpsAnimation extends ImageView {
         return DisplayUtils.getScaleFactor(mContext);
     }
 
+    // Centers the animation on the sensor. Sensor props are in native resolution.
     public void updatePosition() {
-        Point displaySize = new Point();
-        mWindowManager.getDefaultDisplay().getRealSize(displaySize);
-        boolean isFullResolution = displaySize.y > 3000; 
-        Point udfpsLocation = mAuthController.getUdfpsLocation();
         float scaleFactor = getDisplayFactor();
-        float udfpsRadius = isFullResolution ? mAuthController.getUdfpsRadius() : mProps.getLocation().sensorRadius;
-        float udfpsLocationY = isFullResolution && udfpsLocation != null ? udfpsLocation.y : mProps.getLocation().sensorLocationY;
-        int animationOffset = (int) (mContext.getResources().getDimensionPixelSize(R.dimen.udfps_animation_offset) * scaleFactor);
-        mAnimParams.y = (int) (udfpsLocationY * scaleFactor) - (int) (udfpsRadius * scaleFactor)
-                        - (mAnimationSize / 2) + animationOffset;
+        int centerX = (int) (mProps.getLocation().sensorLocationX * scaleFactor);
+        int centerY = (int) (mProps.getLocation().sensorLocationY * scaleFactor);
+        int animationOffset = (int) (mContext.getResources().getDimensionPixelSize(
+                R.dimen.udfps_animation_offset) * scaleFactor);
+        mAnimParams.x = centerX - mAnimationSize / 2;
+        mAnimParams.y = centerY - mAnimationSize / 2 + animationOffset;
         if (DEBUG) {
-            Log.d(LOG_TAG, "updatePosition: displaySize=" + displaySize + 
-                           ", isFullResolution=" + isFullResolution + 
-                           ", udfpsLocation=" + udfpsLocation + 
-                           ", udfpsRadius=" + udfpsRadius + 
-                           ", scaleFactor=" + scaleFactor + 
-                           ", udfpsLocationY=" + udfpsLocationY + 
-                           ", animationOffset=" + animationOffset + 
-                           ", mAnimParams.y=" + mAnimParams.y);
+            Log.d(LOG_TAG, "updatePosition: center=" + centerX + "," + centerY
+                    + ", scaleFactor=" + scaleFactor + ", animationOffset=" + animationOffset);
         }
     }
 

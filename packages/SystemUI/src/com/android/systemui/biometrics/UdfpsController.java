@@ -897,7 +897,7 @@ public class UdfpsController implements DozeReceiver, Dumpable {
             mUdfpsAnimation.removeAnimation();
             mUdfpsAnimation = null;
         }
-        mUdfpsAnimation = new UdfpsAnimation(mContext, mWindowManager, mSensorProps, mAuthController);
+        mUdfpsAnimation = new UdfpsAnimation(mContext, mWindowManager, mSensorProps);
         if (mUdfpsAnimation != null) {
             mUdfpsAnimation.updatePosition();
         }
