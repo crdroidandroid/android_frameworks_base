@@ -61,6 +61,7 @@ import org.xmlpull.v1.XmlPullParserException;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -80,12 +81,24 @@ public class UdfpsAnimation extends ImageView {
 
     private final Handler mMainHandler = new Handler(Looper.getMainLooper());
     private final FrameDrawable mFrameDrawable = new FrameDrawable();
-    private final Bitmap[] mBuffers = new Bitmap[2];
+    // One frame on screen, one waiting for its time and one being decoded.
+    private final Bitmap[] mBuffers = new Bitmap[3];
     private Resources mFrameResources;
     private int[] mFrameIds;
     private int[] mFrameDurations;
     private boolean mOneShot;
     private long mGeneration;
+
+    private float[] mFrameOffsets;
+    private float mCycleMs;
+    private long mStartTime;
+    private int mQueued;
+    private boolean mDecoding;
+    private int mShownSlot = -1;
+    private int mPendingSeq = -1;
+    private int mPendingSlot = -1;
+    private int mNextSeq = -1;
+    private int mNextSlot = -1;
 
     private final WindowManager.LayoutParams mAnimParams = new WindowManager.LayoutParams();
     private WindowManager mWindowManager;
@@ -236,13 +249,31 @@ public class UdfpsAnimation extends ImageView {
 
     private void startFrames() {
         stopFrames();
-        long generation = mGeneration;
-        decodeFrame(0, 0, generation, SystemClock.uptimeMillis());
+        if (mFrameIds == null) return;
+        // Like AnimationDrawable, a frame stays up for at least one display frame.
+        float interval = 1000f / Math.max(
+                mWindowManager.getDefaultDisplay().getRefreshRate(), 1f);
+        mFrameOffsets = new float[mFrameIds.length];
+        float t = 0f;
+        for (int i = 0; i < mFrameIds.length; i++) {
+            mFrameOffsets[i] = t;
+            t += Math.max(1, (float) Math.ceil(mFrameDurations[i] / interval)) * interval;
+        }
+        mCycleMs = t;
+        mStartTime = SystemClock.uptimeMillis();
+        mQueued = -1;
+        decodeNext(mGeneration);
     }
 
     private void stopFrames() {
         mGeneration++;
         mMainHandler.removeCallbacksAndMessages(null);
+        mDecoding = false;
+        mShownSlot = -1;
+        mPendingSeq = -1;
+        mPendingSlot = -1;
+        mNextSeq = -1;
+        mNextSlot = -1;
         mFrameDrawable.setBitmap(null);
     }
 
@@ -250,37 +281,94 @@ public class UdfpsAnimation extends ImageView {
         mFrameIds = null;
         mFrameDurations = null;
         mFrameResources = null;
-        mBuffers[0] = null;
-        mBuffers[1] = null;
+        Arrays.fill(mBuffers, null);
     }
 
-    private void decodeFrame(int index, int slot, long generation, long dueAt) {
+    private int freeSlot() {
+        for (int i = 0; i < mBuffers.length; i++) {
+            if (i != mShownSlot && i != mPendingSlot && i != mNextSlot) return i;
+        }
+        return -1;
+    }
+
+    // Frames are numbered across loops; a decoder that falls behind skips to the current one.
+    private int seqAt(long now) {
+        long elapsed = Math.max(0, now - mStartTime);
+        int cycles = (int) (elapsed / mCycleMs);
+        float offset = elapsed - cycles * mCycleMs;
+        int index = 0;
+        while (index + 1 < mFrameOffsets.length && mFrameOffsets[index + 1] <= offset) index++;
+        return cycles * mFrameIds.length + index;
+    }
+
+    private long dueAt(int seq) {
+        int count = mFrameIds.length;
+        return mStartTime + (long) ((seq / count) * mCycleMs + mFrameOffsets[seq % count]);
+    }
+
+    private void decodeNext(long generation) {
+        if (mDecoding || mFrameIds == null) return;
+        int slot = freeSlot();
+        if (slot < 0) return;
+        int count = mFrameIds.length;
+        int seq = Math.max(mQueued + 1, seqAt(SystemClock.uptimeMillis()));
+        if (mOneShot && seq >= count) {
+            if (mQueued >= count - 1) return;
+            seq = count - 1;
+        }
+        mQueued = seq;
+        mDecoding = true;
         final Resources res = mFrameResources;
-        final int[] ids = mFrameIds;
-        if (res == null || ids == null) return;
+        final int id = mFrameIds[seq % count];
         final Bitmap reuse = mBuffers[slot];
+        final int frameSeq = seq;
         sDecoder.execute(() -> {
-            Bitmap frame = decode(res, ids[index], reuse);
-            if (frame == null) return;
-            mMainHandler.postAtTime(() -> showFrame(index, slot, frame, generation), dueAt);
+            Bitmap frame = decode(res, id, reuse);
+            mMainHandler.post(() -> onDecoded(frameSeq, slot, frame, generation));
         });
     }
 
-    private void showFrame(int index, int slot, Bitmap frame, long generation) {
-        if (generation != mGeneration || mFrameIds == null) return;
-        mBuffers[slot] = frame;
-        mFrameDrawable.setBitmap(frame);
-        int next = index + 1;
-        if (next >= mFrameIds.length) {
-            if (mOneShot) return;
-            next = 0;
+    private void onDecoded(int seq, int slot, Bitmap frame, long generation) {
+        if (generation != mGeneration) return;
+        mDecoding = false;
+        if (frame == null) {
+            Log.w(LOG_TAG, "Failed to decode frame " + seq % mFrameIds.length);
+            return;
         }
-        decodeFrame(next, 1 - slot, generation,
-                SystemClock.uptimeMillis() + mFrameDurations[index]);
+        mBuffers[slot] = frame;
+        if (mPendingSeq < 0) {
+            mPendingSeq = seq;
+            mPendingSlot = slot;
+            scheduleShow(seq, generation);
+        } else {
+            mNextSeq = seq;
+            mNextSlot = slot;
+        }
+        decodeNext(generation);
     }
 
+    private void scheduleShow(int seq, long generation) {
+        long delay = Math.max(0, dueAt(seq) - SystemClock.uptimeMillis());
+        postOnAnimationDelayed(() -> showPending(seq, generation), delay);
+    }
+
+    private void showPending(int seq, long generation) {
+        if (generation != mGeneration || seq != mPendingSeq) return;
+        mShownSlot = mPendingSlot;
+        mFrameDrawable.setBitmap(mBuffers[mShownSlot]);
+        mPendingSeq = mNextSeq;
+        mPendingSlot = mNextSlot;
+        mNextSeq = -1;
+        mNextSlot = -1;
+        if (mPendingSeq >= 0) scheduleShow(mPendingSeq, generation);
+        decodeNext(generation);
+    }
+
+    // Frames ship without a density qualifier; decode them at their own size, as
+    // AnimationDrawable did, instead of scaling them up to the display density.
     private static Bitmap decode(Resources res, int resId, Bitmap reuse) {
         BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inScaled = false;
         options.inMutable = true;
         options.inBitmap = reuse;
         try {
@@ -396,8 +484,7 @@ public class UdfpsAnimation extends ImageView {
 
     public void removeAnimation() {
         hide();
-        mBuffers[0] = null;
-        mBuffers[1] = null;
+        Arrays.fill(mBuffers, null);
         if (mAnimationAdded) {
             mContext.unregisterReceiver(mIntentReceiver);
             mKeyguardStateController.removeCallback(keyguardStateCallback);
