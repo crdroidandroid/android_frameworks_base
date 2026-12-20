@@ -293,6 +293,9 @@ final class RemovePackageHelper {
         }
 
         // Step 2: destroy app data.
+        if (AppDataHelper.isLegacySandboxData(mPm.snapshotComputer(), packageName, userId)) {
+            appDataDeletionFlags &= ~FLAG_STORAGE_CE;
+        }
         mAppDataHelper.destroyAppDataLIF(resolvedPkg, userId, appDataDeletionFlags);
         if (userId != UserHandle.USER_ALL) {
             synchronized (mPm.mLock) {
