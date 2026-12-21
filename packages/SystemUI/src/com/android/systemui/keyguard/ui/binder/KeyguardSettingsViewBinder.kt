@@ -17,10 +17,14 @@
 
 package com.android.systemui.keyguard.ui.binder
 
+import android.content.res.ColorStateList
 import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.util.TypedValue
 import android.view.View
 import android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
@@ -46,6 +50,26 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 
 object KeyguardSettingsViewBinder {
+    /**
+     * The menu is inflated once, so the colors set in its layout stay on whatever the theme was
+     * at that point. Resolve them again whenever it's shown so it follows the current monet
+     * colors.
+     */
+    private fun applyThemeColors(view: View) {
+        val context = view.context
+        val background = context.getColor(android.R.color.system_secondary_fixed)
+        val foreground = context.getColor(android.R.color.system_on_secondary_fixed)
+        (view.background?.mutate() as? RippleDrawable)?.let { ripple ->
+            for (i in 0 until ripple.numberOfLayers) {
+                if (ripple.getId(i) == android.R.id.mask) continue
+                (ripple.getDrawable(i) as? GradientDrawable)?.setColor(background)
+            }
+        }
+        view.requireViewById<ImageView>(R.id.icon).imageTintList =
+            ColorStateList.valueOf(foreground)
+        view.requireViewById<TextView>(R.id.text).setTextColor(foreground)
+    }
+
     fun bind(
         view: View,
         viewModel: KeyguardSettingsMenuViewModel,
@@ -81,6 +105,7 @@ object KeyguardSettingsViewBinder {
                                             }
                                         )
                                     }
+                                    applyThemeColors(view)
                                     val textView = view.requireViewById(R.id.text) as TextView
                                     view.setOnTouchListener(
                                         KeyguardSettingsButtonOnTouchListener(viewModel = viewModel)
