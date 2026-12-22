@@ -362,6 +362,11 @@ public class ThemeOverlayApplier implements Dumpable {
         }
 
         for (UserHandle userHandle : managedProfiles) {
+            // One missing overlay fails the whole transaction.
+            if (!pendingCreation
+                    && mOverlayManager.getOverlayInfo(identifier, userHandle) == null) {
+                continue;
+            }
             transaction.setEnabled(identifier, enabled, userHandle.getIdentifier());
         }
     }
