@@ -23,7 +23,7 @@
     <TextClock
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:fontFamily="@font/Gobold"
+        android:fontFamily="clock-gobold"
         android:layout_marginTop="-6dp"
         android:format12Hour="hh:mm"
         android:format24Hour="HH:mm"

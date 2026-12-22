@@ -24,7 +24,7 @@
     <TextClock
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:fontFamily="@font/Quartilla"
+        android:fontFamily="clock-quartilla"
         android:layout_marginTop="5dp"
         android:layout_marginBottom="-90dp"
         android:format12Hour="hhmm"

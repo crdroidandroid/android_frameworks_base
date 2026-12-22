@@ -19,7 +19,7 @@
         <TextClock
             android:textSize="30dp"
             android:textColor="@android:color/white"
-            android:fontFamily="@font/SlateForOnePlus-Medium"
+            android:fontFamily="clock-slate-medium"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="start"
@@ -43,7 +43,7 @@
             <TextClock
                 android:textSize="96dp"
                 android:textColor="@android:color/holo_red_light"
-                android:fontFamily="@font/SlateForOnePlus-Bold"
+                android:fontFamily="clock-slate-bold"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:singleLine="true"
@@ -57,7 +57,7 @@
             <TextClock
                 android:textSize="96dp"
                 android:textColor="@android:color/white"
-                android:fontFamily="@font/SlateForOnePlus-Bold"
+                android:fontFamily="clock-slate-bold"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:singleLine="true"
@@ -80,7 +80,7 @@
             <TextClock
                 android:textSize="20dp"
                 android:textColor="@android:color/white"
-                android:fontFamily="@font/SlateForOnePlus-Regular"
+                android:fontFamily="clock-slate-regular"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:singleLine="true"
@@ -103,7 +103,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="2dp"
-                android:fontFamily="@font/SlateForOnePlus-Regular"
+                android:fontFamily="clock-slate-regular"
                 android:textColor="@android:color/white"
                 android:visibility="gone"
                 android:textSize="21dp"/>

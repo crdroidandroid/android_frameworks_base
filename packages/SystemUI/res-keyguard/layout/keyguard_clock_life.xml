@@ -14,7 +14,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="LIFE"
-        android:fontFamily="@font/PlayfairDisplay"
+        android:fontFamily="clock-playfair-display"
         android:textColor="@android:color/white"
         android:includeFontPadding="false"
         android:textSize="100sp"
@@ -28,7 +28,7 @@
         android:layout_height="wrap_content"
         android:format12Hour="d/M"
         android:format24Hour="d/M"
-        android:fontFamily="@font/Cotta"
+        android:fontFamily="clock-cotta"
         android:textColor="@android:color/white"
         android:textSize="30sp"
         android:layout_marginBottom="7dp" />
@@ -40,7 +40,7 @@
         android:layout_height="wrap_content"
         android:format12Hour="hh:mm"
         android:format24Hour="HH:mm"
-        android:fontFamily="@font/Cotta"
+        android:fontFamily="clock-cotta"
         android:textColor="@android:color/white"
         android:textSize="65sp"
         android:layout_marginBottom="7dp" />
@@ -52,7 +52,7 @@
         android:layout_height="wrap_content"
         android:format12Hour="EEE"
         android:format24Hour="EEE"
-        android:fontFamily="@font/Cotta"
+        android:fontFamily="clock-cotta"
         android:textColor="@android:color/white"
         android:textSize="30sp"
         android:layout_marginBottom="7dp" />
@@ -78,7 +78,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
-            android:fontFamily="@font/Cotta"
+            android:fontFamily="clock-cotta"
             android:textColor="@android:color/white"
             android:visibility="gone"
             android:textSize="20sp" />

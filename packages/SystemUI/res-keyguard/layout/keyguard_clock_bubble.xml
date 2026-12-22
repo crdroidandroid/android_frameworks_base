@@ -28,7 +28,7 @@
             <TextClock
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="@font/general_sans"
+                android:fontFamily="clock-general-sans"
                 android:format12Hour="hh"
                 android:textColor="@android:color/system_accent1_900"
                 android:format24Hour="HH"
@@ -40,7 +40,7 @@
                 android:layout_height="wrap_content"
                 android:format12Hour="mm"
                 android:format24Hour="mm"
-                android:fontFamily="@font/general_sans"
+                android:fontFamily="clock-general-sans"
                 android:textSize="47sp"
                 android:textColor="@android:color/system_accent1_900"
                 android:textStyle="bold"
@@ -61,7 +61,7 @@
             <TextClock
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="@font/general_sans"
+                android:fontFamily="clock-general-sans"
                 android:format12Hour="dd MMM"
                 android:gravity="center"
                 android:textAllCaps="true"
@@ -81,7 +81,7 @@
             <TextClock
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="@font/general_sans"
+                android:fontFamily="clock-general-sans"
                 android:format12Hour="ss"
                 android:gravity="center"
                 android:textAllCaps="true"
@@ -113,7 +113,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
-            android:fontFamily="@font/general_sans"
+            android:fontFamily="clock-general-sans"
             android:textColor="@android:color/white"
             android:visibility="gone"
             android:textSize="15sp" />

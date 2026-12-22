@@ -11,7 +11,7 @@
     <TextClock
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:fontFamily="@font/Kenyen"
+        android:fontFamily="clock-kenyen"
         android:layout_marginBottom="-10dp"
         android:format12Hour="hhmm"
         android:format24Hour="HHmm"

@@ -11,7 +11,7 @@
     <TextClock
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:fontFamily="@font/general_sans"
+        android:fontFamily="clock-general-sans"
         android:format12Hour="dd MMM yyyy"
         android:format24Hour="dd MMM yyyy"
         android:gravity="center"
@@ -24,7 +24,7 @@
     <TextClock
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:fontFamily="@font/Fontarian"
+        android:fontFamily="clock-fontarian"
         android:layout_marginBottom="-40dp"
         android:format12Hour="hhmm"
         android:format24Hour="HHmm"
@@ -55,7 +55,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
             android:layout_marginEnd="8dp"
-            android:fontFamily="@font/general_sans"
+            android:fontFamily="clock-general-sans"
             android:textAllCaps="true"
             android:textColor="@android:color/white"
             android:textSize="15dp"

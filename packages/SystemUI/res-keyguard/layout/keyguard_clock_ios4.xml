@@ -24,7 +24,7 @@
     <TextClock
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:fontFamily="@font/Longest"
+        android:fontFamily="clock-longest"
         android:layout_marginTop="-10dp"
         android:layout_marginBottom="-40dp"
         android:format12Hour="hhmm"

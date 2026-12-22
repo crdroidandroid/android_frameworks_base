@@ -18,7 +18,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="0dp"
             android:layout_marginBottom="-20dp"
-            android:fontFamily="@font/bebasneue"
+            android:fontFamily="clock-bebas-neue"
             android:format12Hour="hh"
             android:format24Hour="HH"
             android:gravity="center"
@@ -42,7 +42,7 @@
                 android:layout_height="wrap_content"
                 android:rotation="0"
                 android:layout_marginTop="90dp"
-                android:fontFamily="@font/bebasneue_bold"
+                android:fontFamily="clock-bebas-neue-bold"
                 android:format12Hour="yyyy"
                 android:format24Hour="yyyy"
                 android:gravity="center"
@@ -80,7 +80,7 @@
                 android:textAlignment="center"
                 android:textAllCaps="true"
                 android:textColor="@android:color/white"
-                android:fontFamily="@font/bebasneue"
+                android:fontFamily="clock-bebas-neue"
                 android:textSize="15sp" />
 
             <TextClock
@@ -94,7 +94,7 @@
                 android:textAlignment="center"
                 android:textAllCaps="true"
                 android:textColor="@android:color/white"
-                android:fontFamily="@font/bebasneue"
+                android:fontFamily="clock-bebas-neue"
                 android:textSize="15sp" />
 
         </LinearLayout>
@@ -103,7 +103,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center_horizontal"
-            android:fontFamily="@font/bebasneue"
+            android:fontFamily="clock-bebas-neue"
             android:format12Hour="mm"
             android:format24Hour="mm"
             android:gravity="center_horizontal"
@@ -138,7 +138,7 @@
             android:layout_height="wrap_content"
             android:layout_gravity="center_vertical"
             android:layout_marginStart="4dp"
-            android:fontFamily="@font/bebasneue"
+            android:fontFamily="clock-bebas-neue"
             android:textColor="@android:color/white"
             android:visibility="gone"
             android:textSize="15sp" />

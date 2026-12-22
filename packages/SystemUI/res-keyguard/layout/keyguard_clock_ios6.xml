@@ -13,7 +13,7 @@
         android:layout_height="wrap_content"
         android:format12Hour="EEE, MMM d"
         android:format24Hour="EEE, d MMM"
-        android:fontFamily="@font/samsung7"
+        android:fontFamily="clock-samsung7"
         android:gravity="center"
         android:singleLine="true"
         android:tag="text1|nolineheight"
@@ -25,7 +25,7 @@
     <TextClock
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:fontFamily="@font/Kenyen"
+        android:fontFamily="clock-kenyen"
         android:layout_marginTop="-30dp"
         android:layout_marginBottom="-20dp"
         android:format12Hour="hhmm"
