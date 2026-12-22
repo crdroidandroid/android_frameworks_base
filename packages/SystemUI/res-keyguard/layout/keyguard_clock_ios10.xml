@@ -11,7 +11,7 @@
     <TextClock
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:fontFamily="@font/Bebas"
+        android:fontFamily="clock-bebas"
         android:format12Hour="EEE, MMM d"
         android:format24Hour="EEE, d MMM"
         android:gravity="center"
@@ -26,7 +26,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="-20dp"
         android:layout_marginBottom="-60dp"
-        android:fontFamily="@font/Longest"
+        android:fontFamily="clock-longest"
         android:format12Hour="hhmm"
         android:format24Hour="HHmm"
         android:gravity="center"

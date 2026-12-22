@@ -20,7 +20,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center_horizontal"
-            android:fontFamily="@font/BR_SC"
+            android:fontFamily="clock-br-sc"
             android:textColor="@android:color/white"
             android:textSize="200sp"
             android:format12Hour="dd"/>
@@ -29,7 +29,7 @@
             android:id="@+id/text_day"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:fontFamily="@font/FontsFree-Net-Carthart"
+            android:fontFamily="clock-carthart"
             android:layout_gravity="center_horizontal"
             android:gravity="center"
             android:textSize="140sp"
@@ -49,7 +49,7 @@
                 android:id="@+id/text_time"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="@font/Sans_Bold"
+                android:fontFamily="clock-sans-bold"
                 android:textSize="27sp"
                 android:textAllCaps="true"
                 android:layout_gravity="center_horizontal"
@@ -88,7 +88,7 @@
                     android:layout_gravity="center_vertical"
 			        android:layout_marginStart="4dp"
 			        android:layout_marginEnd="8dp"
-			        android:fontFamily="@font/Sans_Bold"
+			        android:fontFamily="clock-sans-bold"
 			        android:textColor="@android:color/white"
 			        android:textSize="20sp" />            
 		    </LinearLayout>

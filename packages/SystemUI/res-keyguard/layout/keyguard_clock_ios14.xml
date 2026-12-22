@@ -25,7 +25,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:fontFamily="@font/Varino"
+        android:fontFamily="clock-varino"
         android:includeFontPadding="false"
         android:format12Hour="hh:mm"
         android:format24Hour="HH:mm"

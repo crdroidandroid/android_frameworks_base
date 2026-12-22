@@ -34,7 +34,7 @@
         <TextClock
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:fontFamily="@font/Heathergreen"
+            android:fontFamily="clock-heathergreen"
             android:format12Hour="hh"
             android:format24Hour="HH"
             android:gravity="center"
@@ -47,7 +47,7 @@
         <TextClock
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:fontFamily="@font/Heathergreen"
+            android:fontFamily="clock-heathergreen"
             android:format12Hour="mm"
             android:format24Hour="mm"
             android:gravity="center"

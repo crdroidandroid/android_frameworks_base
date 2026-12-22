@@ -24,7 +24,7 @@
     <TextClock
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:fontFamily="@font/Expanse"
+        android:fontFamily="clock-expanse"
         android:layout_marginTop="-10dp"
         android:includeFontPadding="false"
         android:format12Hour="hh:mm"
