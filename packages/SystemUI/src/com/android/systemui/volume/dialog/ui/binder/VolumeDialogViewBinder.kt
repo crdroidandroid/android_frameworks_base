@@ -82,18 +82,10 @@ constructor(
 
     private val halfOpenedOffsetPx: Float =
         context.resources.getDimensionPixelSize(R.dimen.volume_dialog_half_opened_offset).toFloat()
-    private val mainSliderVerticalMargin: Int by lazy {
-        context.resources.getDimensionPixelSize(R.dimen.volume_dialog_slider_vertical_margin)
-    }
     private val mainSliderHorizontalMargin: Int by lazy {
         context.resources.getDimensionPixelSize(R.dimen.volume_dialog_slider_horizontal_margin)
     }
 
-    private val mainSliderWithCaptionsToggleVerticalMargin: Int by lazy {
-        context.resources.getDimensionPixelSize(
-            R.dimen.volume_dialog_slider_vertical_margin_with_captions_toggle
-        )
-    }
     private val mainSliderWithCaptionsToggleHorizontalMargin: Int by lazy {
         context.resources.getDimensionPixelSize(
             R.dimen.volume_dialog_slider_horizontal_margin_with_captions_toggle
@@ -266,13 +258,6 @@ constructor(
         }
         animate().setDuration(150).translationY(offsetPx).suspendAnimate()
     }
-
-    private fun getSliderVerticalMargin(): Int =
-        if (Flags.captionsToggleInVolumeDialogV1() && captionsButtonViewModel.isVisible.value) {
-            mainSliderWithCaptionsToggleVerticalMargin
-        } else {
-            mainSliderVerticalMargin
-        }
 
     private fun getSliderHorizontalMargin(): Int =
         if (Flags.captionsToggleInVolumeDialogV1() && captionsButtonViewModel.isVisible.value) {
