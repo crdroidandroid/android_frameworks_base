@@ -7,7 +7,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.hardware.security.keymint.KeyParameter;
 import android.hardware.security.keymint.Tag;
-import android.os.Process;
+import android.os.UserHandle;
 import android.util.Log;
 
 import com.android.internal.org.bouncycastle.asn1.ASN1Boolean;
@@ -438,7 +438,7 @@ public final class CertificateGenerator {
             throw new IllegalStateException("createApplicationId: PackageManager not found!");
         }
 
-        String[] packages = uid == Process.myUid() ? knownPackages : null;
+        String[] packages = knownPackages;
         if (packages == null || packages.length == 0) {
             packages = pm.getPackagesForUid(uid);
         }
@@ -453,7 +453,8 @@ public final class CertificateGenerator {
         for (String name : packages) {
             PackageInfo info;
             try {
-                info = pm.getPackageInfo(name, PackageManager.GET_SIGNING_CERTIFICATES);
+                info = pm.getPackageInfoAsUser(name, PackageManager.GET_SIGNING_CERTIFICATES,
+                        UserHandle.getUserId(uid));
             } catch (PackageManager.NameNotFoundException e) {
                 Log.w(TAG, "Package not found: " + name);
                 continue;

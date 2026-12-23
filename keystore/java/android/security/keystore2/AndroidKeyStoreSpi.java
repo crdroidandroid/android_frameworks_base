@@ -90,8 +90,7 @@ import java.util.NoSuchElementException;
 
 import javax.crypto.SecretKey;
 
-import android.security.trickystore.TrickyStoreService;
-import android.security.trickystore.CertificateHacker;
+import android.security.trickystore.AttestationClient;
 
 /**
  * A java.security.KeyStore interface for the Android KeyStore. An instance of
@@ -121,8 +120,6 @@ public class AndroidKeyStoreSpi extends KeyStoreSpi {
 
     // Defined in RFC 8410.
     private static final String ED25519_OID = "1.3.101.112";
-
-    private static final ThreadLocal<Boolean> sInHack = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
     @Override
     public Key engineGetKey(String alias, char[] password) throws NoSuchAlgorithmException,
@@ -217,7 +214,8 @@ public class AndroidKeyStoreSpi extends KeyStoreSpi {
 
         caList[0] = leaf;
 
-        return hackCertificateChainIfNeeded(alias, caList);
+        // Chains stored before activation or under an older keybox need re-signing.
+        return AttestationClient.processChain(caList);
     }
 
     @Override
@@ -280,54 +278,6 @@ public class AndroidKeyStoreSpi extends KeyStoreSpi {
             Log.w(NAME, "Cannot read MGF1 Digest setter flag value", e);
             return false;
         }
-    }
-
-    private static Certificate[] hackCertificateChainIfNeeded(
-            String alias, Certificate[] chain) {
-        if (chain == null || chain.length == 0
-                || "TrickyStoreTeeCheck".equals(alias)
-                || "trickystore_attestation_key".equals(alias)) {
-            return chain;
-        }
-        if (sInHack.get()) {
-            return chain;
-        }
-        sInHack.set(Boolean.TRUE);
-        try {
-            TrickyStoreService service = TrickyStoreService.getInstance();
-            if (!service.hasKeyboxes()) {
-                return chain;
-            }
-
-            // The SPI executes inside the requesting app process. Binder's
-            // calling UID can refer to an unrelated nested Binder transaction.
-            int callingUid = android.os.Process.myUid();
-            if (android.app.ActivityThread.getPackageManager() == null) {
-                return chain;
-            }
-            String[] packages = android.app.ActivityThread.getPackageManager()
-                    .getPackagesForUid(callingUid);
-
-            // Re-sign pre-existing attested chains (keys created before activation or
-            // under an older/revoked keybox) for all non-skip targets, including
-            // GENERATE and AUTO when the TEE is broken. Keys already signed by the
-            // active keybox return early inside CertificateHacker.
-            if (service.isAttestationTarget(callingUid, packages)) {
-                Certificate[] hackedChain = CertificateHacker.hackCertificateChain(chain, packages);
-                if (hackedChain != null) {
-                    if (hackedChain != chain) {
-                        Log.d(TAG, "TrickyStore: Updated certificate chain for uid="
-                                + callingUid);
-                    }
-                    return hackedChain;
-                }
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "TrickyStore: Failed to hack certificate chain", e);
-        } finally {
-            sInHack.set(Boolean.FALSE);
-        }
-        return chain;
     }
 
     @Override
