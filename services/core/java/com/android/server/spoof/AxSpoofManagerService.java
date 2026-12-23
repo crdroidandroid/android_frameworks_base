@@ -67,6 +67,7 @@ public final class AxSpoofManagerService extends SystemService {
     @Override
     public void onStart() {
         publishLocalService(AxSpoofManagerInternal.class, mLocalService);
+        TrickyStoreService.setConfigSource(new TrickyStoreConfig());
         CertProcessorService.register();
     }
 
@@ -263,19 +264,21 @@ public final class AxSpoofManagerService extends SystemService {
         public String getGamePropsConfig() {
             return getCached(Settings.Secure.SPOOF_GAMEPROPS_CONFIG);
         }
+    }
 
+    private final class TrickyStoreConfig implements TrickyStoreService.ConfigSource {
         @Override
-        public String getTrickyStoreTarget() {
+        public String getTargets() {
             return getCached(Settings.Secure.SPOOF_TRICKYSTORE_TARGET);
         }
 
         @Override
-        public String getTrickyStoreKeyBox() {
+        public String getKeyBox() {
             return getCached(Settings.Secure.SPOOF_TRICKYSTORE_KEYBOX);
         }
 
         @Override
-        public String getTrickyStorePatch() {
+        public String getPatchLevels() {
             return getCached(Settings.Secure.SPOOF_TRICKYSTORE_PATCH);
         }
     }

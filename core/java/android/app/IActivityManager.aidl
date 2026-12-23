@@ -1074,9 +1074,7 @@ interface IActivityManager {
     String getSpoofPifConfig();
     String getSpoofPifSpoofPhotos();
     String getSpoofGamePropsConfig();
-    String getSpoofTrickyStoreTarget();
-    String getSpoofTrickyStoreKeyBox();
-    String getSpoofTrickyStorePatch();
+    IBinder getSpoofAttestationProcessor();
 
     boolean isSandboxAppLocked(String packageName, int userId);
     int getSandboxAppLockState(String packageName, int userId);

@@ -21,7 +21,6 @@ import static android.security.keystore2.AndroidKeyStoreCipherSpiBase.DEFAULT_MG
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.RequiresPermission;
-import android.app.ActivityThread;
 import android.content.Context;
 import android.hardware.security.keymint.EcCurve;
 import android.hardware.security.keymint.KeyParameter;
@@ -30,7 +29,6 @@ import android.hardware.security.keymint.KeyParameterValue;
 import android.hardware.security.keymint.SecurityLevel;
 import android.hardware.security.keymint.Tag;
 import android.os.Build;
-import android.os.Process;
 import android.os.StrictMode;
 import android.security.Flags;
 import android.security.KeyPairGeneratorSpec;
@@ -46,9 +44,8 @@ import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.security.keystore.SecureKeyImportUnavailableException;
 import android.security.keystore.StrongBoxUnavailableException;
-import android.security.trickystore.CertificateGenerator;
-import android.security.trickystore.CertificateHacker;
-import android.security.trickystore.TrickyStoreService;
+import android.security.postprocessor.KeyMaterial;
+import android.security.trickystore.AttestationClient;
 import android.system.keystore2.Authorization;
 import android.system.keystore2.Domain;
 import android.system.keystore2.IKeystoreSecurityLevel;
@@ -64,8 +61,6 @@ import android.util.Log;
 import libcore.util.EmptyArray;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.security.InvalidAlgorithmParameterException;
@@ -76,8 +71,6 @@ import java.security.KeyPairGeneratorSpi;
 import java.security.ProviderException;
 import java.security.SecureRandom;
 import java.security.UnrecoverableKeyException;
-import java.security.cert.Certificate;
-import java.security.cert.CertificateEncodingException;
 import java.security.cert.CertificateFactory;
 import java.security.spec.AlgorithmParameterSpec;
 import java.security.spec.ECGenParameterSpec;
@@ -826,15 +819,9 @@ public abstract class AndroidKeyStoreKeyPairGeneratorSpi extends KeyPairGenerato
             KeyStoreSecurityLevel iSecurityLevel = mKeyStore.getSecurityLevel(securityLevel);
 
 
-            KeyMetadata metadata;
-            boolean needGenerate = false;
-            boolean needHack = false;
-            String[] packages = null;
-            final int requesterUid = Process.myUid();
-            // Only attested, standard RSA/EC keys are eligible. Ordinary keys,
-            // StrongBox keys, Curve25519 keys (XDH/Ed25519 normalize to EC but a
-            // plain EC software keypair generator cannot express them),
-            // attest-key-rooted chains, internal hardware probes and oversized
+            // Only attested, standard RSA/EC keys can fall back to a software
+            // attestation. Ordinary keys, StrongBox keys, Curve25519 keys,
+            // attest-key-rooted chains, the internal hardware probe and oversized
             // challenges must follow the stock Keystore path.
             final boolean eligible = mSpec.getAttestationChallenge() != null
                     && mSpec.getAttestationChallenge().length
@@ -844,42 +831,29 @@ public abstract class AndroidKeyStoreKeyPairGeneratorSpi extends KeyPairGenerato
                         || mKeymasterAlgorithm == KeymasterDefs.KM_ALGORITHM_RSA)
                     && mAttestKeyDescriptor == null
                     && !isCurve25519(mEcCurveName)
-                    && !mEntryAlias.startsWith("TrickyStoreTeeCheck")
                     && !mEntryAlias.startsWith("trickystore_attestation_key");
-            if (eligible) {
-                try {
-                    if (ActivityThread.getPackageManager() != null) {
-                        packages = ActivityThread.getPackageManager()
-                                .getPackagesForUid(requesterUid);
-                    }
-                    if (packages != null && packages.length > 0) {
-                        TrickyStoreService service = TrickyStoreService.getInstance();
-                        if (service.hasKeyboxes()) {
-                            needGenerate = service.needGenerate(requesterUid, packages);
-                            if (!needGenerate) {
-                                needHack = service.needHack(requesterUid, packages);
-                            }
-                        }
-                    }
-                } catch (Exception e) {
-                    Log.w(TAG, "Failed to resolve TrickyStore key policy", e);
-                }
-            }
 
-            if (needGenerate || needHack) {
-                // Prefer keystore2 generateKey so its reply carries the leaf;
-                // fall back to the software import only if it does not.
-                metadata = tryGenerateAttestedKey(
-                        descriptor, iSecurityLevel, flags, additionalEntropy);
-                if (metadata == null) {
-                    metadata = buildSoftwareAttestedKey(
-                            descriptor, iSecurityLevel, securityLevel, flags,
-                            requesterUid, packages);
-                }
-            } else {
+            final Collection<KeyParameter> generationArgs = constructKeyGenerationArguments();
+            KeyMetadata metadata = null;
+            KeyStoreException failure = null;
+            try {
                 metadata = iSecurityLevel.generateKey(descriptor,
                         mAttestKeyDescriptor,
-                        constructKeyGenerationArguments(), flags, additionalEntropy);
+                        generationArgs, flags, additionalEntropy);
+            } catch (KeyStoreException e) {
+                failure = e;
+            }
+            if (eligible && (metadata == null || metadata.certificate == null
+                    || metadata.certificate.length == 0)) {
+                KeyMetadata software = buildSoftwareAttestedKey(
+                        descriptor, iSecurityLevel, securityLevel, flags, generationArgs);
+                if (software != null) {
+                    metadata = software;
+                    failure = null;
+                }
+            }
+            if (failure != null) {
+                throw failure;
             }
 
             AndroidKeyStorePublicKey publicKey =
@@ -918,158 +892,31 @@ public abstract class AndroidKeyStoreKeyPairGeneratorSpi extends KeyPairGenerato
         }
     }
 
-    // keystore2-attested key if its reply carries a leaf, else null to fall back.
-    private KeyMetadata tryGenerateAttestedKey(
-            KeyDescriptor descriptor, KeyStoreSecurityLevel iSecurityLevel,
-            int flags, byte[] additionalEntropy) throws Exception {
-        try {
-            KeyMetadata metadata = iSecurityLevel.generateKey(descriptor,
-                    mAttestKeyDescriptor,
-                    constructKeyGenerationArguments(), flags, additionalEntropy);
-            if (metadata != null && metadata.certificate != null
-                    && metadata.certificate.length > 0) {
-                return metadata;
-            }
-        } catch (KeyStoreException e) {
-            Log.i(TAG, "Keystore attestation unavailable for " + mEntryAlias
-                    + "; using software fallback");
-        }
-        try {
-            mKeyStore.deleteKey(descriptor);
-        } catch (KeyStoreException ignored) {
-        }
-        return null;
-    }
-
+    // Key generated and attested by system_server, or null if this app is not a target.
     private KeyMetadata buildSoftwareAttestedKey(
             KeyDescriptor descriptor,
             KeyStoreSecurityLevel iSecurityLevel,
             int securityLevel,
             int flags,
-            int requesterUid,
-            String[] packages) throws Exception {
-        Log.i(TAG, "Generating software key for " + mEntryAlias);
-
-        CertificateGenerator.KeyGenParameters params = new CertificateGenerator.KeyGenParameters();
-        params.keySize = mKeySizeBits;
-        params.algorithm = mKeymasterAlgorithm;
-        params.certificateSubject = mSpec.getCertificateSubject();
-        params.certificateSerial = mSpec.getCertificateSerialNumber();
-        params.certificateNotBefore = mSpec.getCertificateNotBefore();
-        params.certificateNotAfter = mSpec.getCertificateNotAfter();
-        params.rsaPublicExponent = mRSAPublicExponent == null ? null : BigInteger.valueOf(mRSAPublicExponent);
-        params.ecCurveName = mEcCurveName;
-        params.attestationChallenge = mSpec.getAttestationChallenge();
-
-        if (mKeymasterPurposes != null) {
-            for (int p : mKeymasterPurposes) params.purpose.add(p);
+            Collection<KeyParameter> generationArgs) throws Exception {
+        KeyMaterial material = AttestationClient.generateSoftwareAttestation(
+                generationArgs, securityLevel);
+        if (material == null) {
+            return null;
         }
-        if (mKeymasterDigests != null) {
-            for (int d : mKeymasterDigests) params.digest.add(d);
-        }
-
-        if (mKeymasterAlgorithm == KeymasterDefs.KM_ALGORITHM_EC) {
-            try {
-                params.ecCurve = keySizeAndNameToEcCurve(mKeySizeBits, mEcCurveName);
-            } catch (InvalidAlgorithmParameterException e) {
-                throw new ProviderException("Unsupported EC curve", e);
-            }
-        }
-        if (mKeymasterEncryptionPaddings != null) {
-            for (int p : mKeymasterEncryptionPaddings) params.padding.add(p);
-        }
-        if (mKeymasterSignaturePaddings != null) {
-            for (int p : mKeymasterSignaturePaddings) {
-                if (!params.padding.contains(p)) params.padding.add(p);
-            }
-        }
-        params.packages = packages;
-
-        List<KeyParameter> userAuthArgs = new ArrayList<>();
-        KeyStore2ParameterUtils.addUserAuthArgs(userAuthArgs, mSpec);
-        for (KeyParameter p : userAuthArgs) params.addUserAuthParameter(p);
-
-        // KeyMint 3+ reports the MGF1 digests, not the primary digests, under
-        // RSA_OAEP_MGF_DIGEST. mKeymasterMgf1Digests already holds the SHA-1
-        // default when the spec named none, same as the real generation path.
-        if (mKeymasterAlgorithm == KeymasterDefs.KM_ALGORITHM_RSA
-                && mKeymasterEncryptionPaddings != null
-                && mKeymasterMgf1Digests != null) {
-            for (int padding : mKeymasterEncryptionPaddings) {
-                if (padding == KeymasterDefs.KM_PAD_RSA_OAEP) {
-                    for (int d : mKeymasterMgf1Digests) {
-                        params.rsaOaepMgfDigest.add(d);
-                    }
-                    break;
-                }
-            }
-        }
-
-        if (mSpec.isDevicePropertiesAttestationIncluded()) {
-            try {
-                final String brand = isPropertyEmptyOrUnknown(Build.BRAND_FOR_ATTESTATION)
-                        ? Build.BRAND : Build.BRAND_FOR_ATTESTATION;
-                params.brand = brand.getBytes(StandardCharsets.UTF_8);
-
-                final String device = isPropertyEmptyOrUnknown(Build.DEVICE_FOR_ATTESTATION)
-                        ? Build.DEVICE : Build.DEVICE_FOR_ATTESTATION;
-                params.device = device.getBytes(StandardCharsets.UTF_8);
-
-                final String product = isPropertyEmptyOrUnknown(Build.PRODUCT_FOR_ATTESTATION)
-                        ? Build.PRODUCT : Build.PRODUCT_FOR_ATTESTATION;
-                params.product = product.getBytes(StandardCharsets.UTF_8);
-
-                final String manufacturer = isPropertyEmptyOrUnknown(Build.MANUFACTURER_FOR_ATTESTATION)
-                        ? Build.MANUFACTURER : Build.MANUFACTURER_FOR_ATTESTATION;
-                params.manufacturer = manufacturer.getBytes(StandardCharsets.UTF_8);
-
-                final String model = isPropertyEmptyOrUnknown(Build.MODEL_FOR_ATTESTATION)
-                        ? Build.MODEL : Build.MODEL_FOR_ATTESTATION;
-                params.model = model.getBytes(StandardCharsets.UTF_8);
-            } catch (Exception e) {
-                Log.w(TAG, "Failed to set device properties for attestation", e);
-            }
-        }
-
-        KeyPair kp = CertificateGenerator.generateKeyPair(params);
-        if (kp == null) throw new ProviderException("Failed to generate software key");
-
-        List<Certificate> chain = CertificateGenerator.generateCertificateChain(
-                kp, params, securityLevel, requesterUid);
-        if (chain == null || chain.isEmpty()) {
-            throw new ProviderException("Failed to generate software certificate chain");
-        }
-        byte[] userCert = chain.get(0).getEncoded();
-        byte[] chainBytes = chain.size() > 1
-                ? encodeCertificateChain(chain.subList(1, chain.size())) : null;
-        byte[] keyBytes = kp.getPrivate().getEncoded();
-        if (keyBytes == null) {
-            throw new ProviderException("Generated private key cannot be imported");
-        }
+        Log.i(TAG, "Importing software attested key for " + mEntryAlias);
         KeyMetadata metadata;
         try {
             metadata = iSecurityLevel.importKey(descriptor, null,
-                    constructKeyImportArguments(), flags, keyBytes);
+                    constructKeyImportArguments(), flags, material.keyData);
         } finally {
-            Arrays.fill(keyBytes, (byte) 0);
+            Arrays.fill(material.keyData, (byte) 0);
         }
         KeyDescriptor importedKeyDescriptor = metadata != null && metadata.key != null
                 ? metadata.key : descriptor;
-        mKeyStore.updateSubcomponents(importedKeyDescriptor, userCert, chainBytes);
+        mKeyStore.updateSubcomponents(importedKeyDescriptor, material.certificate,
+                material.certificateChain);
         return requireUpdatedMetadata(importedKeyDescriptor);
-    }
-
-    private byte[] encodeCertificateChain(List<Certificate> chain)
-            throws CertificateEncodingException {
-        ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        for (Certificate cert : chain) {
-            try {
-                baos.write(cert.getEncoded());
-            } catch (IOException e) {
-                throw new RuntimeException("Failed to encode certificate", e);
-            }
-        }
-        return baos.toByteArray();
     }
 
     private KeyMetadata requireUpdatedMetadata(KeyDescriptor descriptor) throws KeyStoreException {

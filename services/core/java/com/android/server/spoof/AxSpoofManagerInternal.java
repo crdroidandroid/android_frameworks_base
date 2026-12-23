@@ -21,10 +21,4 @@ public interface AxSpoofManagerInternal {
     String getPifSpoofPhotos();
 
     String getGamePropsConfig();
-
-    String getTrickyStoreTarget();
-
-    String getTrickyStoreKeyBox();
-
-    String getTrickyStorePatch();
 }
