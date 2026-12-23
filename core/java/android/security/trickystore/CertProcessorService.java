@@ -16,9 +16,12 @@
 
 package android.security.trickystore;
 
+import android.app.AppGlobals;
 import android.hardware.security.keymint.KeyParameter;
 import android.hardware.security.keymint.Tag;
+import android.os.Binder;
 import android.os.Build;
+import android.os.RemoteException;
 import android.os.ServiceManager;
 import android.security.keymaster.KeymasterDefs;
 import android.security.postprocessor.CertificateChain;
@@ -55,8 +58,21 @@ public final class CertProcessorService extends IKeystoreCertificatePostProcesso
     static final String SERVICE_NAME = "trickystore_cert_processor.service";
 
     @Override
-    public CertificateChain processKeystoreCertificates(CertificateChain in) {
+    public CertificateChain processKeystoreCertificates(CertificateChain in, int callerUid) {
+        final long token = Binder.clearCallingIdentity();
+        try {
+            return processCertificates(in, callerUid);
+        } finally {
+            Binder.restoreCallingIdentity(token);
+        }
+    }
+
+    private static CertificateChain processCertificates(CertificateChain in, int callerUid) {
         if (in == null || in.leafCertificate == null || in.leafCertificate.length == 0) {
+            return in;
+        }
+        final String[] packages = getTargetPackages(callerUid);
+        if (packages == null) {
             return in;
         }
         try {
@@ -73,7 +89,7 @@ public final class CertProcessorService extends IKeystoreCertificatePostProcesso
             chain.addAll(rest);
             Certificate[] original = chain.toArray(new Certificate[0]);
 
-            Certificate[] hacked = CertificateHacker.hackCertificateChain(original, null);
+            Certificate[] hacked = CertificateHacker.hackCertificateChain(original, packages);
             if (hacked == null || hacked == original || hacked.length == 0) {
                 return in;
             }
@@ -97,8 +113,33 @@ public final class CertProcessorService extends IKeystoreCertificatePostProcesso
     @Override
     public KeyMaterial generateSoftwareAttestation(
             KeyParameter[] params, int securityLevel, int callerUid) {
+        final long token = Binder.clearCallingIdentity();
+        try {
+            return generateAttestation(params, securityLevel, callerUid);
+        } finally {
+            Binder.restoreCallingIdentity(token);
+        }
+    }
+
+    /** Packages of {@code uid}, or null if none of them is a configured target. */
+    private static String[] getTargetPackages(int uid) {
+        try {
+            String[] packages = AppGlobals.getPackageManager().getPackagesForUid(uid);
+            return TrickyStoreService.getInstance().isAttestationTarget(uid, packages)
+                    ? packages : null;
+        } catch (RemoteException e) {
+            return null;
+        }
+    }
+
+    private static KeyMaterial generateAttestation(
+            KeyParameter[] params, int securityLevel, int callerUid) {
+        final String[] packages = getTargetPackages(callerUid);
+        if (packages == null) {
+            throw new IllegalStateException("UID " + callerUid + " is not an attestation target");
+        }
         CertificateGenerator.KeyGenParameters kpParams = new CertificateGenerator.KeyGenParameters();
-        kpParams.packages = null;
+        kpParams.packages = packages;
         for (KeyParameter p : params) {
             int tag = p.tag;
             if (tag == Tag.ALGORITHM) {
@@ -127,6 +168,21 @@ public final class CertProcessorService extends IKeystoreCertificatePostProcesso
                 kpParams.certificateNotAfter = new Date(p.value.getDateTime());
             } else if (tag == Tag.CERTIFICATE_SUBJECT) {
                 kpParams.certificateSubject = new X500Principal(p.value.getBlob());
+            } else if (tag == Tag.ATTESTATION_APPLICATION_ID) {
+                kpParams.attestationApplicationId = p.value.getBlob();
+            } else if (tag == Tag.ATTESTATION_ID_BRAND) {
+                kpParams.brand = identityBytes(Build.BRAND_FOR_ATTESTATION, Build.BRAND);
+            } else if (tag == Tag.ATTESTATION_ID_DEVICE) {
+                kpParams.device = identityBytes(Build.DEVICE_FOR_ATTESTATION, Build.DEVICE);
+            } else if (tag == Tag.ATTESTATION_ID_PRODUCT) {
+                kpParams.product = identityBytes(Build.PRODUCT_FOR_ATTESTATION, Build.PRODUCT);
+            } else if (tag == Tag.ATTESTATION_ID_MANUFACTURER) {
+                kpParams.manufacturer = identityBytes(
+                        Build.MANUFACTURER_FOR_ATTESTATION, Build.MANUFACTURER);
+            } else if (tag == Tag.ATTESTATION_ID_MODEL) {
+                kpParams.model = identityBytes(Build.MODEL_FOR_ATTESTATION, Build.MODEL);
+            } else {
+                kpParams.addUserAuthParameter(p);
             }
         }
 
@@ -150,12 +206,6 @@ public final class CertProcessorService extends IKeystoreCertificatePostProcesso
             cal.add(Calendar.YEAR, 1);
             kpParams.certificateNotAfter = cal.getTime();
         }
-
-        kpParams.brand = identityBytes(Build.BRAND_FOR_ATTESTATION, Build.BRAND);
-        kpParams.device = identityBytes(Build.DEVICE_FOR_ATTESTATION, Build.DEVICE);
-        kpParams.product = identityBytes(Build.PRODUCT_FOR_ATTESTATION, Build.PRODUCT);
-        kpParams.manufacturer = identityBytes(Build.MANUFACTURER_FOR_ATTESTATION, Build.MANUFACTURER);
-        kpParams.model = identityBytes(Build.MODEL_FOR_ATTESTATION, Build.MODEL);
 
         KeyPair kp = CertificateGenerator.generateKeyPair(kpParams);
         if (kp == null) {
