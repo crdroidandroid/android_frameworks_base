@@ -985,6 +985,10 @@ public abstract class AndroidKeyStoreKeyPairGeneratorSpi extends KeyPairGenerato
         }
         params.packages = packages;
 
+        List<KeyParameter> userAuthArgs = new ArrayList<>();
+        KeyStore2ParameterUtils.addUserAuthArgs(userAuthArgs, mSpec);
+        for (KeyParameter p : userAuthArgs) params.addUserAuthParameter(p);
+
         // KeyMint 3+ reports the MGF1 digests, not the primary digests, under
         // RSA_OAEP_MGF_DIGEST. mKeymasterMgf1Digests already holds the SHA-1
         // default when the spec named none, same as the real generation path.
