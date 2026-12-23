@@ -17,6 +17,7 @@
 package android.hardware.camera2.impl;
 
 import android.annotation.NonNull;
+import android.app.ActivityThread;
 import android.compat.annotation.UnsupportedAppUsage;
 import android.graphics.ImageFormat;
 import android.graphics.Point;
@@ -636,9 +637,22 @@ public class CameraMetadataNative implements Parcelable {
             Marshaler<T> marshaler = getMarshalerForKey(key, nativeType);
             ByteBuffer buffer = ByteBuffer.wrap(values).order(ByteOrder.nativeOrder());
             return marshaler.unmarshal(buffer);
+        } catch (IllegalArgumentException e) {
+            if (shouldThrowForUnknownTag()) {
+                throw e;
+            }
+            return null;
         } catch (Exception e) {
                 return null;
         }
+    }
+
+    /**
+     * Nothing Camera probes for vendor tags its HAL doesn't define. It handles the
+     * IllegalArgumentException this throws on stock, but crashes on a null value.
+     */
+    private static boolean shouldThrowForUnknownTag() {
+        return "com.nothing.camera".equals(ActivityThread.currentPackageName());
     }
 
     // Use Command pattern here to avoid lots of expensive if/equals checks in get for overridden
