@@ -23,6 +23,7 @@ import android.net.Uri;
 import android.os.Process;
 import android.os.UserHandle;
 import android.provider.Settings;
+import android.security.pif.PlayIntegritySpoofService;
 import android.security.trickystore.CertProcessorService;
 import android.security.trickystore.TrickyStoreService;
 import android.text.TextUtils;
@@ -84,6 +85,7 @@ public final class AxSpoofManagerService extends SystemService {
         BackgroundThread.getHandler().post(() -> {
             mUserId = userId;
             refreshAll();
+            PlayIntegritySpoofService.invalidate();
             maybeSeedDefaultTargets(false);
             Slog.i(TAG, "Spoof config reloaded for user " + userId);
             restartPifTargets();
@@ -123,6 +125,7 @@ public final class AxSpoofManagerService extends SystemService {
                 refreshKey(key);
                 Slog.i(TAG, "Spoof config refreshed: " + key);
                 if (Settings.Secure.SPOOF_PIF_CONFIG.equals(key)) {
+                    PlayIntegritySpoofService.invalidate();
                     restartPifTargets();
                 } else if (Settings.Secure.SPOOF_PIF_PHOTOS.equals(key)) {
                     restartPhotos();
