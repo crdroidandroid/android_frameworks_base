@@ -217,6 +217,11 @@ public final class PlayIntegritySpoofService {
         return sInstance;
     }
 
+    /** Drops the loaded config so the next use in this process reads the current one. */
+    public static synchronized void invalidate() {
+        sInstance = null;
+    }
+
     private static boolean canLoadNow() {
         if (ActivityThread.isSystem()) {
             return "1".equals(SystemProperties.get("sys.boot_completed"));
