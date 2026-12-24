@@ -459,7 +459,8 @@
     <!-- Ambient Indication -->
     <permission
         android:name="com.google.android.ambientindication.permission.AMBIENT_INDICATION"
-        android:protectionLevel="system|signature" />
+        android:protectionLevel="system|signature"
+        android:permissionFlags="allowedInPrivateComputeCore" />
     <uses-permission android:name="com.google.android.ambientindication.permission.AMBIENT_INDICATION" />
 
     <permission
