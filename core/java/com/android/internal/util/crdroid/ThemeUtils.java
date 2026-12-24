@@ -39,7 +39,6 @@ import android.util.PathParser;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -55,17 +54,18 @@ public class ThemeUtils {
     public static final Comparator<OverlayInfo> OVERLAY_INFO_COMPARATOR =
             Comparator.comparingInt(a -> a.priority);
 
-    private static ThemeUtils instance;
+    private static volatile ThemeUtils instance;
 
-    private final WeakReference<Context> mContext;
+    private final Context mContext;
     private final IOverlayManager mOverlayManager;
     private final PackageManager pm;
 
     private ThemeUtils(Context context) {
-        mContext = new WeakReference<>(context);
+        final Context appContext = context.getApplicationContext();
+        mContext = appContext != null ? appContext : context;
         mOverlayManager = IOverlayManager.Stub
                 .asInterface(ServiceManager.getService(Context.OVERLAY_SERVICE));
-        pm = context.getPackageManager();
+        pm = mContext.getPackageManager();
     }
 
     public static ThemeUtils getInstance(Context context) {
@@ -100,10 +100,8 @@ public class ThemeUtils {
     }
 
     public void writeSettings(String category, String packageName, boolean disable) {
-        Context context = mContext.get();
-        if (context == null) return;
         final String overlayPackageJson = Settings.Secure.getStringForUser(
-                context.getContentResolver(),
+                mContext.getContentResolver(),
                 Settings.Secure.THEME_CUSTOMIZATION_OVERLAY_PACKAGES,
                 UserHandle.USER_CURRENT);
         JSONObject object;
@@ -116,7 +114,7 @@ public class ThemeUtils {
             } else {
                 object.put(category, packageName);
             }
-            Settings.Secure.putStringForUser(context.getContentResolver(),
+            Settings.Secure.putStringForUser(mContext.getContentResolver(),
                     Settings.Secure.THEME_CUSTOMIZATION_OVERLAY_PACKAGES,
                     object.toString(), UserHandle.USER_CURRENT);
         } catch (JSONException e) {
@@ -202,13 +200,10 @@ public class ThemeUtils {
                 Path path = PathParser.createPathFromPathData(shape);
                 PathShape pathShape = new PathShape(path, 100f, 100f);
                 ShapeDrawable shapeDrawable = new ShapeDrawable(pathShape);
-                Context context = mContext.get();
-                if (context != null) {
-                    int thumbSize = (int) (context.getResources()
-                            .getDisplayMetrics().density * 72);
-                    shapeDrawable.setIntrinsicHeight(thumbSize);
-                    shapeDrawable.setIntrinsicWidth(thumbSize);
-                }
+                int thumbSize = (int) (mContext.getResources()
+                        .getDisplayMetrics().density * 72);
+                shapeDrawable.setIntrinsicHeight(thumbSize);
+                shapeDrawable.setIntrinsicWidth(thumbSize);
                 return shapeDrawable;
             }
         } catch (NameNotFoundException | Resources.NotFoundException e) {
