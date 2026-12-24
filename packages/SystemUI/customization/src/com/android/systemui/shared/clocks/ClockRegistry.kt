@@ -331,11 +331,7 @@ open class ClockRegistry(
         if (raw.isNullOrBlank()) return null
         if (raw.equals("null", ignoreCase = true)) return null
 
-        return try {
-            ClockSettings.fromJson(JSONObject(raw))
-        } catch (_: Exception) {
-            null
-        }
+        return ClockSettings.fromJson(JSONObject(raw))
     }
 
     @OpenForTesting
