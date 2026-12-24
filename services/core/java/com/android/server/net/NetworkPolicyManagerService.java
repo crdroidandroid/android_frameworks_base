@@ -1367,8 +1367,23 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
     }
 
     @GuardedBy("mUidRulesFirstLock")
-    private void dispatchUidsAllowedTransportsUL(@NonNull final int[] uids,
-            @NonNull final long[] transports) {
+    private void dispatchUidsAllowedTransportsUL(@NonNull int[] uids,
+            @NonNull long[] transports) {
+        if (android.app.privatecompute.flags.Flags.enablePccFrameworkSupport()) {
+            // PCC UIDs follow the policy of their host app.
+            final int count = uids.length;
+            uids = Arrays.copyOf(uids, count * 2);
+            transports = Arrays.copyOf(transports, count * 2);
+            int size = count;
+            for (int i = 0; i < count; i++) {
+                if (Process.isApplicationUid(uids[i])) {
+                    uids[size] = Process.getPrivateComputeCoreUidForAppUid(uids[i]);
+                    transports[size++] = transports[i];
+                }
+            }
+            uids = Arrays.copyOf(uids, size);
+            transports = Arrays.copyOf(transports, size);
+        }
         final int length = mListeners.beginBroadcast();
         for (int i = 0; i < length; i++) {
             final INetworkPolicyListener listener = mListeners.getBroadcastItem(i);
@@ -3697,11 +3712,22 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
                 final int uid = mUidPolicy.keyAt(i);
                 final int uidPolicy = mUidPolicy.valueAt(i);
                 if (isLockdownPolicy(uidPolicy)) {
-                    ranges.add(new Range<>(uid, uid));
+                    ranges.addAll(getLockdownRangesForUid(uid));
                 }
             }
         }
         return ranges;
+    }
+
+    @NonNull
+    private static List<Range<Integer>> getLockdownRangesForUid(int uid) {
+        final Range<Integer> range = new Range<>(uid, uid);
+        if (!android.app.privatecompute.flags.Flags.enablePccFrameworkSupport()
+                || !Process.isApplicationUid(uid)) {
+            return List.of(range);
+        }
+        final int pccUid = Process.getPrivateComputeCoreUidForAppUid(uid);
+        return List.of(range, new Range<>(pccUid, pccUid));
     }
 
     @GuardedBy("mUidRulesFirstLock")
@@ -3711,7 +3737,7 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
         final boolean isLockdown = isLockdownPolicy(policy);
         if (wasLockdown != isLockdown) {
             try {
-                mConnManager.setRequireVpnForUids(isLockdown, List.of(new Range<>(uid, uid)));
+                mConnManager.setRequireVpnForUids(isLockdown, getLockdownRangesForUid(uid));
             } catch (RuntimeException e) {
                 Slog.wtf(TAG, "setUidPolicyUncheckedUL: Setting VPN " + (isLockdown ? "required "
                         : "not required") + " failed for uid " + uid, e);
@@ -6152,6 +6178,10 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
         }
         try {
             updateRulesForDataUsageRestrictionsULInner(uid);
+            final int pccUid = getPccUidForApp(uid);
+            if (pccUid != Process.INVALID_UID) {
+                updateRulesForDataUsageRestrictionsULInner(pccUid);
+            }
         } finally {
             Trace.traceEnd(Trace.TRACE_TAG_NETWORK);
         }
@@ -6164,9 +6194,11 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
             return;
         }
 
-        final int uidPolicy = mUidPolicy.get(uid, POLICY_NONE);
+        final int policyUid = Process.isPrivateComputeCoreUid(uid)
+                ? Process.getAppUidForPrivateComputeCoreUid(uid) : uid;
+        final int uidPolicy = mUidPolicy.get(policyUid, POLICY_NONE);
         final boolean isForeground = isUidForegroundOnRestrictBackgroundUL(uid);
-        final boolean isRestrictedByAdmin = isRestrictedByAdminUL(uid);
+        final boolean isRestrictedByAdmin = isRestrictedByAdminUL(policyUid);
 
         final boolean isDenied = (uidPolicy & POLICY_REJECT_METERED_BACKGROUND) != 0;
         final boolean isAllowed = (uidPolicy & POLICY_ALLOW_METERED_BACKGROUND) != 0;
