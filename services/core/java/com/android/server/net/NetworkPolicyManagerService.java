@@ -5279,7 +5279,27 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
     @VisibleForTesting
     @GuardedBy("mUidRulesFirstLock")
     void updateRestrictedModeForUidUL(int uid) {
-        final int effectiveBlockedReasons = updateBlockedReasonsForRestrictedModeUL(uid);
+        updateRestrictedModeForUidUL(uid, uid);
+        final int pccUid = getPccUidForApp(uid);
+        if (pccUid != Process.INVALID_UID) {
+            updateRestrictedModeForUidUL(pccUid, uid);
+        }
+    }
+
+    private static int getPccUidForApp(int uid) {
+        if (!android.app.privatecompute.flags.Flags.enablePccFrameworkSupport()
+                || !Process.isApplicationUid(uid)) {
+            return Process.INVALID_UID;
+        }
+        final int pccUid = Process.getPrivateComputeCoreUidForAppUid(uid);
+        return LocalServices.getService(PackageManagerInternal.class).getPackage(pccUid) != null
+                ? pccUid : Process.INVALID_UID;
+    }
+
+    @GuardedBy("mUidRulesFirstLock")
+    private void updateRestrictedModeForUidUL(int uid, int policyUid) {
+        final int effectiveBlockedReasons =
+                updateBlockedReasonsForRestrictedModeUL(uid, policyUid);
 
         // if restricted networking mode is on, and the app has an access exemption, the uid rule
         // will not change, but the firewall rule will have to be updated.
@@ -6040,6 +6060,17 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
         uids.remove(uid);
         ConnectivitySettingsManager.setUidsAllowedOnRestrictedNetworks(mContext,
                 uids);
+
+        if (Process.isApplicationUid(uid)) {
+            final int pccUid = Process.getPrivateComputeCoreUidForAppUid(uid);
+            final boolean hasPccState;
+            synchronized (mUidBlockedState) {
+                hasPccState = mUidBlockedState.contains(pccUid);
+            }
+            if (hasPccState) {
+                onUidDeletedUL(pccUid);
+            }
+        }
     }
 
     /**
