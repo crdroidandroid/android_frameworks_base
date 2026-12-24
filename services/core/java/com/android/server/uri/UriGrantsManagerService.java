@@ -1176,7 +1176,13 @@ public class UriGrantsManagerService extends IUriGrantsManager.Stub implements
 
         if (pi.applicationInfo.uid == uid) {
             return true;
-        } else if (!pi.exported) {
+        }
+        if (android.app.privatecompute.flags.Flags.enablePccFrameworkSupport()
+                && Process.isPrivateComputeCoreUid(uid)
+                && pi.applicationInfo.uid == getAppUidForPrivateComputeCoreUid(uid)) {
+            return true;
+        }
+        if (!pi.exported) {
             return false;
         }
 
