@@ -1673,6 +1673,12 @@ public class Typeface {
 
         sFontName = fontFamily;
 
+        // Undo the previous override, "sans-serif" may be the selected font.
+        retargetStaticDefaults(null, null);
+        synchronized (SYSTEM_FONT_MAP_LOCK) {
+            sSystemFontMap.put(DEFAULT_FAMILY, SANS_SERIF);
+        }
+
         // Use FontController's fallback resolver to handle family-list
         // entries (e.g. google-sans-flex) that may not register in
         // sSystemFontMap by their list name, falling back through known
