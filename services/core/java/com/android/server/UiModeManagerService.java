@@ -1769,8 +1769,12 @@ final class UiModeManagerService extends SystemService {
         int callingUserId = UserHandle.getUserId(callingUid);
         final long ident = Binder.clearCallingIdentity();
         try {
-            return getContext().getPackageManager().getPackageUidAsUser(packageName,
-                    callingUserId) == callingUid;
+            PackageManager pm = getContext().getPackageManager();
+            if (android.app.privatecompute.flags.Flags.enablePccFrameworkSupport()
+                    && Process.isPrivateComputeCoreUid(callingUid)) {
+                callingUid = pm.getAppUidForPrivateComputeCoreUid(callingUid);
+            }
+            return pm.getPackageUidAsUser(packageName, callingUserId) == callingUid;
         } catch (PackageManager.NameNotFoundException e) {
             return false;
         } finally {
