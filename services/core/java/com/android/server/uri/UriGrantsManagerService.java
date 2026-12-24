@@ -1177,9 +1177,9 @@ public class UriGrantsManagerService extends IUriGrantsManager.Stub implements
         if (pi.applicationInfo.uid == uid) {
             return true;
         }
-        if (android.app.privatecompute.flags.Flags.enablePccFrameworkSupport()
-                && Process.isPrivateComputeCoreUid(uid)
-                && pi.applicationInfo.uid == getAppUidForPrivateComputeCoreUid(uid)) {
+        if (isPccOfProviderApp(pi, uid)
+                && ((modeFlags & Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == 0
+                        || isPccOrTrustedProvider(pi))) {
             return true;
         }
         if (!pi.exported) {
@@ -1333,6 +1333,13 @@ public class UriGrantsManagerService extends IUriGrantsManager.Stub implements
         }
     }
 
+    /** Whether the uid is the PCC sandbox of the app owning the provider. */
+    private boolean isPccOfProviderApp(ProviderInfo pi, int uid) {
+        return android.app.privatecompute.flags.Flags.enablePccFrameworkSupport()
+                && Process.isPrivateComputeCoreUid(uid)
+                && pi.applicationInfo.uid == getAppUidForPrivateComputeCoreUid(uid);
+    }
+
     private boolean isPccOrTrustedProvider(ProviderInfo pi) {
         final int providerUid = pi.getUid();
         if (Process.isPrivateComputeCoreUid(providerUid)) {
@@ -1434,7 +1441,9 @@ public class UriGrantsManagerService extends IUriGrantsManager.Stub implements
                 // No need to grant the target this permission.
                 if (DEBUG) Slog.v(TAG,
                         "Target " + targetPkg + " already has full permission to " + grantUri);
-                targetHoldsPermission = true;
+                // ContentProvider doesn't match PCC UIDs to their app, so they need the grant.
+                targetHoldsPermission = pi.exported || pi.getUid() == targetUid
+                        || !isPccOfProviderApp(pi, targetUid);
             }
         } else {
             // First...  there is no target package, so can anyone access it?
