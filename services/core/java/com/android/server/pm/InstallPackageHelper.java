@@ -218,6 +218,8 @@ import java.util.concurrent.TimeUnit;
 
 
 final class InstallPackageHelper {
+    private static final String GBOARD_PACKAGE = "com.google.android.inputmethod.latin";
+
     // One minute over PM WATCHDOG_TIMEOUT
     private static final long WAKELOCK_TIMEOUT_MS = WATCHDOG_TIMEOUT + 1000 * 60;
     private static final String INSTALLER_WAKE_LOCK_TAG = "installer:packages";
@@ -4444,6 +4446,11 @@ final class InstallPackageHelper {
         final PackageSetting originalPkgSetting;
         final SharedUserSetting sharedUserSetting;
         SharedUserSetting oldSharedUserSetting = null;
+
+        // Gboard crashes when it runs under the AOSP keyboard's package name.
+        if (GBOARD_PACKAGE.equals(parsedPackage.getPackageName())) {
+            parsedPackage.clearOriginalPackages();
+        }
 
         final boolean isSystemApp = AndroidPackageLegacyUtils.isSystem(parsedPackage);
         synchronized (mPm.mLock) {
