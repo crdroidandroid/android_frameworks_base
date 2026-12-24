@@ -47,6 +47,7 @@ public class UsageProgressBarPreference extends Preference implements GroupSecti
 
     private static final int NUMBER_TEXT_APPEARANCE =
             com.android.settingslib.widget.theme.R.style.TextAppearance_SettingsLib_DisplayLarge_Emphasized;
+    private static final long PROGRESS_ANIMATION_DURATION_MS = 1000;
     private final Pattern mNumberPattern = Pattern.compile("[\\d]*[\\٫.,]?[\\d]+");
 
     private CharSequence mUsageSummary;
@@ -55,6 +56,8 @@ public class UsageProgressBarPreference extends Preference implements GroupSecti
     private CharSequence mBottomSummaryContentDescription;
     private ImageView mCustomImageView;
     private int mPercent = -1;
+    private int mShownPercent = 0;
+    private ValueAnimator mProgressAnimator;
 
     /**
      * Perform inflation from XML and apply a class-specific base style.
@@ -180,7 +183,7 @@ public class UsageProgressBarPreference extends Preference implements GroupSecti
         holder.setDividerAllowedBelow(false);
 
         final TextView usageSummary = (TextView) holder.findViewById(R.id.usage_summary);
-        if (usageSummary != null && mUsageSummary != null) {
+        if (usageSummary != null) {
             usageSummary.setText(enlargeFontOfNumber(mUsageSummary));
         }
 
@@ -204,12 +207,13 @@ public class UsageProgressBarPreference extends Preference implements GroupSecti
         }
 
         final ProgressBar progressBar = (ProgressBar) holder.findViewById(android.R.id.progress);
+        cancelProgressAnimation();
         if (progressBar != null) {
             if (mPercent < 0) {
                 progressBar.setIndeterminate(true);
             } else {
                 progressBar.setIndeterminate(false);
-                animateBatteryLevel(progressBar, 0, mPercent);
+                animateProgress(progressBar);
             }
         }
 
@@ -243,17 +247,31 @@ public class UsageProgressBarPreference extends Preference implements GroupSecti
         }
         return summary;
     }
-    
-    private void animateBatteryLevel(final ProgressBar progressbar, final int startValue, final int endValue) {
-        final ValueAnimator animator = ValueAnimator.ofInt(startValue, endValue);
-        animator.setDuration(1000);
-        animator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-            @Override
-            public void onAnimationUpdate(ValueAnimator animation) {
-                int animatedValue = (int) animation.getAnimatedValue();
-                progressbar.setProgress(animatedValue);
-            }
+
+    private void animateProgress(ProgressBar progressBar) {
+        progressBar.setProgress(mShownPercent);
+        if (mShownPercent == mPercent) {
+            return;
+        }
+        mProgressAnimator = ValueAnimator.ofInt(mShownPercent, mPercent);
+        mProgressAnimator.setDuration(PROGRESS_ANIMATION_DURATION_MS);
+        mProgressAnimator.addUpdateListener(animation -> {
+            mShownPercent = (int) animation.getAnimatedValue();
+            progressBar.setProgress(mShownPercent);
         });
-        animator.start();
+        mProgressAnimator.start();
+    }
+
+    private void cancelProgressAnimation() {
+        if (mProgressAnimator != null) {
+            mProgressAnimator.cancel();
+            mProgressAnimator = null;
+        }
+    }
+
+    @Override
+    public void onDetached() {
+        super.onDetached();
+        cancelProgressAnimation();
     }
 }
