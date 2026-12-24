@@ -5240,6 +5240,34 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
                 }
             }
         });
+        if (android.app.privatecompute.flags.Flags.enablePccFrameworkSupport()) {
+            final PackageManagerInternal pmInternal = LocalServices.getService(
+                    PackageManagerInternal.class);
+            if (pmInternal != null) {
+                final List<UserInfo> users = mUserManager.getUsers();
+                for (int i = 0; i < users.size(); i++) {
+                    final int userId = users.get(i).id;
+                    pmInternal.forEachPackageState(ps -> {
+                        final int pccId = ps.getPccId();
+                        if (pccId == 0 || pccId == Process.INVALID_UID
+                                || !Process.isPrivateComputeCoreUid(pccId)) {
+                            return;
+                        }
+                        final int pccUid = UserHandle.getUid(userId, pccId);
+                        final int hostUid = UserHandle.getUid(userId, ps.getAppId());
+                        synchronized (mUidRulesFirstLock) {
+                            final int effectiveBlockedReasons =
+                                    updateBlockedReasonsForRestrictedModeUL(pccUid, hostUid);
+                            final int newFirewallRule =
+                                    getRestrictedModeFirewallRule(effectiveBlockedReasons);
+                            if (newFirewallRule != FIREWALL_RULE_DEFAULT) {
+                                uidRules.append(pccUid, newFirewallRule);
+                            }
+                        }
+                    });
+                }
+            }
+        }
         if (chainEnabled) {
             // firewall rules only need to be set when this mode is being enabled.
             setUidFirewallRulesUL(FIREWALL_CHAIN_RESTRICTED, uidRules);
@@ -5270,9 +5298,15 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
 
     @GuardedBy("mUidRulesFirstLock")
     private int updateBlockedReasonsForRestrictedModeUL(int uid) {
-        final boolean isSandboxBlocked = mSandboxRestrictedUids.get(uid, false);
-        final boolean isBlockedOnAllNetworks = isUidBlockedOnAllNetworks(uid) || isSandboxBlocked;
-        final boolean hasRestrictedModeAccess = (!isSandboxBlocked && hasRestrictedModeAccess(uid))
+        return updateBlockedReasonsForRestrictedModeUL(uid, uid);
+    }
+
+    @GuardedBy("mUidRulesFirstLock")
+    private int updateBlockedReasonsForRestrictedModeUL(int uid, int policyUid) {
+        final boolean isSandboxBlocked = mSandboxRestrictedUids.get(policyUid, false);
+        final boolean isBlockedOnAllNetworks = isUidBlockedOnAllNetworks(policyUid)
+                || isSandboxBlocked;
+        final boolean hasRestrictedModeAccess = (!isSandboxBlocked && hasRestrictedModeAccess(policyUid))
                 || !isBlockedOnAllNetworks;
         final int oldEffectiveBlockedReasons;
         final int newEffectiveBlockedReasons;
@@ -5286,7 +5320,7 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
             } else {
                 uidBlockedState.blockedReasons &= ~BLOCKED_REASON_RESTRICTED_MODE;
             }
-            if (hasRestrictedModeAccess || !hasInternetPermissionUL(uid)) {
+            if (hasRestrictedModeAccess || !hasInternetPermissionUL(policyUid)) {
                 uidBlockedState.allowedReasons |= ALLOWED_REASON_RESTRICTED_MODE_PERMISSIONS;
             } else {
                 uidBlockedState.allowedReasons &= ~ALLOWED_REASON_RESTRICTED_MODE_PERMISSIONS;
@@ -5862,6 +5896,10 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
 
     @GuardedBy("mUidRulesFirstLock")
     private boolean isUidValidForRulesUL(int uid) {
+        if (android.app.privatecompute.flags.Flags.enablePccFrameworkSupport()
+                && Process.isPrivateComputeCoreUid(uid)) {
+            return true;
+        }
         return UserHandle.isApp(uid) && hasInternetPermissionUL(uid);
     }
 
