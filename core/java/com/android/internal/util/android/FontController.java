@@ -415,16 +415,23 @@ public class FontController {
         }
 
         private static int resolveWeightByName(String familyName) {
-            Integer exactMatch = WEIGHT_MAP.get(familyName);
+            Integer exactMatch = WEIGHT_MAP.get(familyName.startsWith("gsf-")
+                    ? "variable-" + familyName.substring(4) : familyName);
             if (exactMatch != null) {
                 return exactMatch;
             }
+            // Longest match wins, so that "semi-bold" isn't taken as "bold".
+            final String name = familyName.replace("-", "");
+            int weight = 400;
+            int matched = 0;
             for (Map.Entry<String, Integer> entry : WEIGHT_MAP.entrySet()) {
-                if (familyName.contains(entry.getKey())) {
-                    return entry.getValue();
+                final String key = entry.getKey();
+                if (key.length() > matched && name.contains(key)) {
+                    matched = key.length();
+                    weight = entry.getValue();
                 }
             }
-            return 400;
+            return weight;
         }
     }
 }
