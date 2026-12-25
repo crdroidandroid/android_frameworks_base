@@ -17,8 +17,10 @@
 package com.android.systemui.deviceentry.data.repository
 
 import android.app.StatusBarManager
+import android.content.res.Resources
 import android.hardware.face.FaceManager
 import android.os.CancellationSignal
+import android.provider.Settings
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.internal.logging.InstanceId
 import com.android.internal.logging.UiEventLogger
@@ -60,6 +62,7 @@ import com.android.systemui.scene.domain.interactor.SceneInteractor
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.shared.model.Scenes
+import com.android.systemui.shared.settings.data.repository.SecureSettingsRepository
 import com.android.systemui.statusbar.phone.KeyguardBypassController
 import com.android.systemui.user.data.model.SelectionStatus
 import com.android.systemui.user.data.repository.UserRepository
@@ -169,6 +172,8 @@ constructor(
     private val keyguardTransitionInteractor: KeyguardTransitionInteractor,
     private val displayStateInteractor: DisplayStateInteractor,
     dumpManager: DumpManager,
+    @Main private val resources: Resources,
+    private val secureSettingsRepository: SecureSettingsRepository,
 ) : DeviceEntryFaceAuthRepository, Dumpable {
     private var authCancellationSignal: CancellationSignal? = null
     private var detectCancellationSignal: CancellationSignal? = null
@@ -465,6 +470,14 @@ constructor(
             ),
             Pair(keyguardRepository.isKeyguardShowing, "isKeyguardShowing"),
             Pair(
+                combine(isSwipeRequired(), keyguardInteractor.primaryBouncerShowing) {
+                    swipeRequired,
+                    primaryBouncerShowing ->
+                    !swipeRequired || primaryBouncerShowing
+                },
+                "swipeNotRequiredOrPrimaryBouncerIsShowing",
+            ),
+            Pair(
                 userRepository.selectedUser.map {
                     it.selectionStatus != SelectionStatus.SELECTION_IN_PROGRESS
                 },
@@ -472,6 +485,17 @@ constructor(
             ),
         )
     }
+
+    /** Whether the user has to swipe up to the bouncer before the camera may be used. */
+    private fun isSwipeRequired(): Flow<Boolean> =
+        if (resources.getBoolean(com.android.internal.R.bool.config_faceAuthOnSecurityView)) {
+            secureSettingsRepository.boolSetting(
+                name = Settings.Secure.FACE_UNLOCK_ALWAYS_REQUIRE_SWIPE,
+                defaultValue = true,
+            )
+        } else {
+            flowOf(false)
+        }
 
     private fun observeFaceAuthGatingChecks() {
         canRunFaceAuth
