@@ -173,7 +173,7 @@ public:
         if (filter && child) {
             auto childInput = child->getInstance();
             if (childInput) {
-                filter->updateChild(env, name.c_str(), childInput.release());
+                filter->updateChild(env, name.c_str(), childInput.get());
             }
         }
     }
