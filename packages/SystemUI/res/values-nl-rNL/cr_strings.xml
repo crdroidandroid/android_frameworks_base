@@ -196,6 +196,7 @@
     <string name="usage_data_weekly">gebruikt deze week</string>
     <string name="usage_data_default_suffix">Gegevens</string>
     <string name="usage_wifi_default_suffix">Wifi</string>
+    <string name="usage_data_open_settings_a11y_action">Instellingen voor gegevensgebruik openen</string>
     <!-- Kill button in notification guts -->
     <string name="force_stop_dlg_title">Gedwongen stoppen?</string>
     <string name="force_stop_dlg_text">Als je een app gedwongen stopt, kan deze onverwacht gedrag vertonen.</string>
@@ -273,4 +274,6 @@
     <string name="enable_fiveg">5G inschakelen</string>
     <!-- Blur QS tile -->
     <string name="quick_settings_blur_label">Vervaag</string>
+    <!-- Lock screen hint when face unlock only starts after swiping up -->
+    <string name="face_unlock_swipe_up">Swipe up for face unlock...</string>
 </resources>
