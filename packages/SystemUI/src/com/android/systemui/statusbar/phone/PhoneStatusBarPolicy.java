@@ -468,8 +468,12 @@ public class PhoneStatusBarPolicy
         return mAdapter;
     }
 
-    private final void updateNfc() {
-        mIconController.setIconVisibility(mSlotNfc, getAdapter() != null && getAdapter().isEnabled());
+    private void updateNfc() {
+        mUiBgExecutor.execute(() -> {
+            final NfcAdapter adapter = getAdapter();
+            final boolean enabled = adapter != null && adapter.isEnabled();
+            mMainExecutor.execute(() -> mIconController.setIconVisibility(mSlotNfc, enabled));
+        });
     }
 
     private void updateVolumeZen() {
