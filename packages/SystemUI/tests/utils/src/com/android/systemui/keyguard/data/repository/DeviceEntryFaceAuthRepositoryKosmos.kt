@@ -17,6 +17,7 @@
 package com.android.systemui.keyguard.data.repository
 
 import android.content.applicationContext
+import android.content.res.mainResources
 import android.hardware.face.FaceManager
 import com.android.internal.logging.uiEventLogger
 import com.android.systemui.biometrics.faceManager
@@ -38,6 +39,7 @@ import com.android.systemui.log.table.TableLogBuffer
 import com.android.systemui.log.table.logcatTableLogBuffer
 import com.android.systemui.power.domain.interactor.powerInteractor
 import com.android.systemui.scene.domain.interactor.sceneInteractor
+import com.android.systemui.shared.settings.data.repository.secureSettingsRepository
 import com.android.systemui.statusbar.phone.KeyguardBypassController
 import com.android.systemui.statusbar.phone.keyguardBypassController
 import com.android.systemui.user.data.repository.fakeUserRepository
@@ -69,6 +71,8 @@ fun Kosmos.deviceEntryFaceAuthRepositoryImpl(
         keyguardTransitionInteractor,
         displayStateInteractor,
         dumpManager,
+        mainResources,
+        secureSettingsRepository,
     )
 }
 

@@ -12993,6 +12993,15 @@ public final class Settings {
                 "face_unlock_dismisses_keyguard";
 
         /**
+         * Whether face unlock on the lockscreen only starts once the user swipes up to the
+         * bouncer, e.g. to keep a pop-up camera from coming out on its own.
+         * @hide
+         */
+        @Readable
+        public static final String FACE_UNLOCK_ALWAYS_REQUIRE_SWIPE =
+                "face_unlock_always_require_swipe";
+
+        /**
          * Whether or not media is shown automatically when bypassing as a heads up.
          * @hide
          */

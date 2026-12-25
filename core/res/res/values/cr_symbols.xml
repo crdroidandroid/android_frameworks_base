@@ -79,4 +79,7 @@
 
     <!-- Vibrator service -->
     <java-symbol type="array" name="config_textureTickVibePattern" />
+
+    <!-- Swipe up to use face unlock -->
+    <java-symbol type="bool" name="config_faceAuthOnSecurityView" />
 </resources>

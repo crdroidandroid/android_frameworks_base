@@ -108,4 +108,9 @@
         <item>10</item>
         -->
     </integer-array>
+
+    <!-- Whether to offer "Swipe up to use Face Unlock", e.g. because of a pop-up camera: only start
+         face auth on the lockscreen once the bouncer is shown. When true the option is shown in
+         Settings and enabled by default, otherwise it is hidden and ignored -->
+    <bool name="config_faceAuthOnSecurityView">false</bool>
 </resources>
