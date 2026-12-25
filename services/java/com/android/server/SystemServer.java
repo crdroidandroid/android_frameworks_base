@@ -986,8 +986,8 @@ public final class SystemServer implements Dumpable {
             // Allow heap / perf profiling.
             initZygoteChildHeapProfiling();
 
-            // Debug builds - spawn a thread to monitor for fd leaks.
-            if (Build.IS_DEBUGGABLE) {
+            // Eng builds - spawn a thread to monitor for fd leaks.
+            if (Build.IS_ENG) {
                 spawnFdLeakCheckThread();
             }
 
