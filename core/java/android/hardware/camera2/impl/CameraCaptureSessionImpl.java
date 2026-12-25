@@ -149,7 +149,7 @@ public class CameraCaptureSessionImpl extends CameraCaptureSession
         }
 
         List<String> packageList = Arrays.asList(SystemProperties.get(
-                "vendor.camera.skip_unconfigure.packagelist", packageName).split(","));
+                "vendor.camera.skip_unconfigure.packagelist", "").split(","));
 
         if (packageList.contains(packageName)) {
             mSkipUnconfigure = true;
