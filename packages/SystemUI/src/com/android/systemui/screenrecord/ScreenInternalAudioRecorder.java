@@ -209,11 +209,18 @@ public class ScreenInternalAudioRecorder {
             System.arraycopy(mic, mixed, mic, 0, pendingMic);
         }
         int tail = Math.max(pendingInternal, pendingMic);
-        if (tail > 0) {
-            Arrays.fill(internal, pendingInternal, tail, (short) 0);
-            Arrays.fill(mic, pendingMic, tail, (short) 0);
-            mix(internal, mic, buffer, tail);
-            return encode(buffer, tail * Short.BYTES);
+        Arrays.fill(internal, pendingInternal, tail, (short) 0);
+        Arrays.fill(mic, pendingMic, tail, (short) 0);
+        // The tail can be as long as the skew, so it may not fit in the buffer at once.
+        while (tail > 0) {
+            int count = Math.min(tail, chunk);
+            mix(internal, mic, buffer, count);
+            if (!encode(buffer, count * Short.BYTES)) {
+                return false;
+            }
+            tail -= count;
+            System.arraycopy(internal, count, internal, 0, tail);
+            System.arraycopy(mic, count, mic, 0, tail);
         }
         return true;
     }
