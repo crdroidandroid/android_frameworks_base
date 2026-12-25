@@ -977,7 +977,11 @@ public final class AssetManager implements AutoCloseable {
 
         if (cookie > 0 && cookie <= apkAssets.length) {
             // map cookies starting at 1.
-            return apkAssets[cookie - 1].getStringFromPool(id);
+            try {
+                return apkAssets[cookie - 1].getStringFromPool(id);
+            } catch (IndexOutOfBoundsException e) {
+                Log.e(TAG, "Bad string index " + id + " in " + apkAssets[cookie - 1], e);
+            }
         }
 
         return null;

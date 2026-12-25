@@ -271,7 +271,8 @@ public class TypedArray implements AutoCloseable {
         if (type == TypedValue.TYPE_NULL) {
             return null;
         } else if (type == TypedValue.TYPE_STRING) {
-            return loadStringValueAt(index).toString();
+            final CharSequence cs = loadStringValueAt(index);
+            return cs != null ? cs.toString() : null;
         }
 
         final TypedValue v = mValue;
@@ -351,7 +352,8 @@ public class TypedArray implements AutoCloseable {
         if (type == TypedValue.TYPE_NULL) {
             return null;
         } else if (type == TypedValue.TYPE_STRING) {
-            return loadStringValueAt(index).toString();
+            final CharSequence cs = loadStringValueAt(index);
+            return cs != null ? cs.toString() : null;
         }
 
         final TypedValue v = mValue;
