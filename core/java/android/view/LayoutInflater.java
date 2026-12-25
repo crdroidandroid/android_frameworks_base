@@ -696,7 +696,8 @@ public abstract class LayoutInflater {
             Trace.traceBegin(Trace.TRACE_TAG_VIEW, name);
 
             // Opportunistically create view directly instead of using reflection
-            View view = tryCreateViewDirect(prefixedName, viewContext, attrs);
+            View view = mFilter == null
+                    ? tryCreateViewDirect(prefixedName, viewContext, attrs) : null;
             if (view == null) {
                 Constructor<? extends View> constructor = sConstructorMap.get(name);
                 if (constructor != null && !verifyClassLoader(constructor)) {
