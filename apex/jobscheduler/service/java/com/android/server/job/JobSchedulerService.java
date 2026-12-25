@@ -2457,6 +2457,26 @@ public class JobSchedulerService extends com.android.server.SystemService
         }
     }
 
+    /** Cancels the jobs of a package that is no longer known to PackageManager. */
+    public void cancelJobsIfPackageMissing(String pkgName, int uid) {
+        // Posted since callers may be iterating over the job store.
+        mHandler.post(() -> {
+            synchronized (mLock) {
+                if (mLocalPM.getPackageStateInternal(pkgName) != null) {
+                    return;
+                }
+                Slog.w(TAG, "Removing jobs for non-existent package: " + pkgName);
+                cancelJobsForPackageAndUidLocked(pkgName, uid, Process.INVALID_UID,
+                        /* includeSchedulingApp */ true, /* includeSourceApp */ false,
+                        JobParameters.STOP_REASON_USER,
+                        JobParameters.INTERNAL_STOP_REASON_UNINSTALL, "package missing");
+                for (int c = 0; c < mControllers.size(); ++c) {
+                    mControllers.get(c).onAppRemovedLocked(pkgName, uid);
+                }
+            }
+        });
+    }
+
     @VisibleForTesting
     void cancelJobsForPackageAndUidLocked(String pkgName, int pkgUid, int pccUid,
             boolean includeSchedulingApp, boolean includeSourceApp,

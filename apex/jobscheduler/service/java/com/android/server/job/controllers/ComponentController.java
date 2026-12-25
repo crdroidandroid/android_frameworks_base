@@ -157,7 +157,6 @@ public class ComponentController extends StateController {
         }
 
         ServiceInfo si;
-        boolean jobCleared = false;
         try {
             // createContextAsUser may potentially be expensive
             // TODO: cache user context or improve ContextImpl implementation if this becomes
@@ -167,18 +166,14 @@ public class ComponentController extends StateController {
                     .getServiceInfo(service, PackageManager.MATCH_DIRECT_BOOT_AUTO);
         } catch (NameNotFoundException e) {
             if (mService.areUsersStartedLocked(jobStatus)) {
-                // User is fully unlocked but PM still says the package doesn't exist.
-                Slog.e(TAG, "Job exists for non-existent package: " + service.getPackageName());
-                mService.getJobStore().remove(jobStatus, true);
-                jobCleared = true;
+                // User is fully unlocked but PM still says the service doesn't exist.
+                mService.cancelJobsIfPackageMissing(service.getPackageName(), jobStatus.getUid());
             }
             // Write null to the cache so we don't keep querying PM.
             si = null;
         }
         final String processName = si == null ? null : si.processName;
-        if (!jobCleared) {
-            mServiceProcessCache.add(userId, service, processName);
-        }
+        mServiceProcessCache.add(userId, service, processName);
 
         return processName;
     }
