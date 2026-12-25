@@ -402,6 +402,7 @@ public class KeyguardIndicationRotateTextViewController extends
     public static final int INDICATION_TYPE_CLICK_TO_UNLOCK_HINT = 17;
     public static final int INDICATION_TYPE_KEY_TO_UNLOCK_HINT = 18;
     public static final int INDICATION_TYPE_ENTER_TO_UNLOCK_HINT = 19;
+    public static final int INDICATION_TYPE_FACE_SWIPE_HINT = 20;
 
     @IntDef({
             INDICATION_TYPE_NONE,
@@ -424,6 +425,7 @@ public class KeyguardIndicationRotateTextViewController extends
             INDICATION_TYPE_CLICK_TO_UNLOCK_HINT,
             INDICATION_TYPE_KEY_TO_UNLOCK_HINT,
             INDICATION_TYPE_ENTER_TO_UNLOCK_HINT,
+            INDICATION_TYPE_FACE_SWIPE_HINT,
     })
     @Retention(RetentionPolicy.SOURCE)
     public @interface IndicationType {
@@ -464,6 +466,8 @@ public class KeyguardIndicationRotateTextViewController extends
                 return "is_dismissible";
             case INDICATION_TYPE_ADAPTIVE_AUTH:
                 return "adaptive_auth";
+            case INDICATION_TYPE_FACE_SWIPE_HINT:
+                return "face_swipe_hint";
             case INDICATION_TYPE_WATCH_DISCONNECTED:
                 return "watch_disconnected";
             case INDICATION_TYPE_SECURE_LOCK_DEVICE:
