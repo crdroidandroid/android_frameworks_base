@@ -183,15 +183,15 @@ public class KeyguardIndicationTextView extends DoubleShadowTextView {
             mLastAnimator = animator;
             animator.start();
         } else {
+            if (mLastAnimator != null) {
+                mLastAnimator.cancel();
+                mLastAnimator = null;
+            }
             setAlpha(1f);
             setTranslationY(0f);
             setNextIndication();
             if (onAnimationEndCallback != null) {
                 onAnimationEndCallback.run();
-            }
-            if (mLastAnimator != null) {
-                mLastAnimator.cancel();
-                mLastAnimator = null;
             }
         }
     }
