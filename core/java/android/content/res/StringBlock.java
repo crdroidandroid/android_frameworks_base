@@ -116,7 +116,7 @@ public final class StringBlock implements Closeable {
                 }
             } else if (mSparseStrings != null) {
                 sparseStringRes = mSparseStrings.get(idx);
-            } else {
+            } else if (mStrings == null) {
                 final int num = nativeGetSize(mNative);
                 if (mUseSparse && num > 250) {
                     mSparseStrings = new SparseArray<CharSequence>();
