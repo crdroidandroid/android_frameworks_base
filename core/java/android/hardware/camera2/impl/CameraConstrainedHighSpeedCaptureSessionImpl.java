@@ -120,7 +120,8 @@ public class CameraConstrainedHighSpeedCaptureSessionImpl
         }
         Log.v(TAG, "previewFps: " + previewFps);
 
-        int requestListSize = getHighSpeedRequestListSize(fpsRange, outputSurfaces);
+        int requestListSize = getHighSpeedRequestListSize(fpsRange, previewFps,
+                outputSurfaces);
         // If it's a preview, keep requestList size fixed = 1.
         if (fpsRange.getUpper() > fpsRange.getLower()) {
             requestListSize = 1;
@@ -205,8 +206,9 @@ public class CameraConstrainedHighSpeedCaptureSessionImpl
         return true;
     }
 
-    private int getHighSpeedRequestListSize(Range<Integer> fpsRange, Collection<Surface> surfaces) {
-        int requestListSize = 0;
+    private int getHighSpeedRequestListSize(Range<Integer> fpsRange, int previewFps,
+            Collection<Surface> surfaces) {
+        int requestListSize = fpsRange.getUpper() / previewFps;
 
         for (Surface surface : surfaces) {
 
@@ -215,10 +217,12 @@ public class CameraConstrainedHighSpeedCaptureSessionImpl
                 HighSpeedVideoConfiguration[] highSpeedVideoConfigurations =
                     mCharacteristics.get(CameraCharacteristics.CONTROL_AVAILABLE_HIGH_SPEED_VIDEO_CONFIGURATIONS);
 
+                if (highSpeedVideoConfigurations == null) break;
+
                 // Get the batchsize for matching FPS & video size
                 for (HighSpeedVideoConfiguration config : highSpeedVideoConfigurations) {
                     if (config.getSize().equals(surfaceSize) && config.getFpsRange().equals(fpsRange)) {
-                        requestListSize = config.getBatchSizeMax();
+                        requestListSize = Math.min(requestListSize, config.getBatchSizeMax());
                         break;
                      }
                 }
@@ -226,10 +230,6 @@ public class CameraConstrainedHighSpeedCaptureSessionImpl
             }
         }
 
-        if (requestListSize == 0) {
-            // If cant' find the matching batch size,  limit the preview to 30fps.
-            requestListSize = fpsRange.getUpper() / 30;
-        }
         return requestListSize;
     }
 
