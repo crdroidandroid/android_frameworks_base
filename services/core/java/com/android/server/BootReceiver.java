@@ -633,11 +633,14 @@ public class BootReceiver extends BroadcastReceiver {
 
         if (fileTime <= 0) return;  // File does not exist
 
-        if (timestamps.containsKey(tag) && timestamps.get(tag) == fileTime) {
-            return;  // Already logged this particular file
-        }
+        synchronized (timestamps) {
+            Long prevFileTime = timestamps.get(tag);
+            if (prevFileTime != null && prevFileTime.longValue() == fileTime) {
+                return;  // Already logged this particular file
+            }
 
-        timestamps.put(tag, fileTime);
+            timestamps.put(tag, fileTime);
+        }
 
         String log = FileUtils.readTextFile(file, maxSize, TAG_TRUNCATED);
         StringBuilder sb = new StringBuilder();
@@ -1067,13 +1070,15 @@ public class BootReceiver extends BroadcastReceiver {
                 out.startDocument(null, true);
                 out.startTag(null, "log-files");
 
-                Iterator<String> itor = timestamps.keySet().iterator();
-                while (itor.hasNext()) {
-                    String filename = itor.next();
-                    out.startTag(null, "log");
-                    out.attribute(null, "filename", filename);
-                    out.attributeLong(null, "timestamp", timestamps.get(filename));
-                    out.endTag(null, "log");
+                synchronized (timestamps) {
+                    Iterator<String> itor = timestamps.keySet().iterator();
+                    while (itor.hasNext()) {
+                        String filename = itor.next();
+                        out.startTag(null, "log");
+                        out.attribute(null, "filename", filename);
+                        out.attributeLong(null, "timestamp", timestamps.get(filename));
+                        out.endTag(null, "log");
+                    }
                 }
 
                 out.endTag(null, "log-files");
