@@ -461,7 +461,11 @@ public class InternetDetailsContentController implements AccessPointController.A
         mSubscriptionManager.removeOnSubscriptionsChangedListener(mOnSubscriptionsChangedListener);
         mAccessPointController.removeAccessPointCallback(this);
         mKeyguardUpdateMonitor.removeCallback(mKeyguardUpdateCallback);
-        mConnectivityManager.unregisterNetworkCallback(mConnectivityManagerNetworkCallback);
+        try {
+            mConnectivityManager.unregisterNetworkCallback(mConnectivityManagerNetworkCallback);
+        } catch (IllegalArgumentException e) {
+            Log.w(TAG, "Network callback was not registered", e);
+        }
         mConnectedWifiInternetMonitor.unregisterCallback();
         mHotspotController.removeCallback(mHotspotCallback);
         mDataSaverController.removeCallback(mDataSaverListener);
