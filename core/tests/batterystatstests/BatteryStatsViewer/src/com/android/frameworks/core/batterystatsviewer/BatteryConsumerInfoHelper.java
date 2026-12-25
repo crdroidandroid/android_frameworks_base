@@ -21,6 +21,7 @@ import android.content.pm.PackageManager;
 import android.os.BatteryUsageStats;
 import android.os.Process;
 import android.os.UidBatteryConsumer;
+import android.os.UserHandle;
 
 import androidx.annotation.NonNull;
 
@@ -97,8 +98,10 @@ class BatteryConsumerInfoHelper {
             if (primaryPackageName != null) {
                 try {
                     ApplicationInfo applicationInfo =
-                            packageManager.getApplicationInfo(primaryPackageName,
-                                PackageManager.MATCH_DISABLED_COMPONENTS | PackageManager.MATCH_ANY_USER);
+                            packageManager.getApplicationInfoAsUser(primaryPackageName,
+                                    PackageManager.MATCH_DISABLED_COMPONENTS
+                                            | PackageManager.MATCH_ANY_USER,
+                                    UserHandle.getUserId(uid));
                     info.label = applicationInfo.loadLabel(packageManager);
                     info.iconInfo = applicationInfo;
                 } catch (PackageManager.NameNotFoundException e) {
