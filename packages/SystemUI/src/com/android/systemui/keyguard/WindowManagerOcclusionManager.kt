@@ -24,6 +24,7 @@ import android.content.Context
 import android.graphics.Matrix
 import android.os.IBinder
 import android.os.RemoteException
+import android.util.DisplayUtils
 import android.util.Log
 import android.view.IRemoteAnimationFinishedCallback
 import android.view.IRemoteAnimationRunner
@@ -104,9 +105,11 @@ constructor(
     val dreamingToLockscreenTransitionViewModel: DreamingToLockscreenTransitionViewModel,
 ) {
     val powerButtonY =
-        context.resources.getDimensionPixelSize(
-            R.dimen.physical_power_button_center_screen_location_y
-        )
+        (DisplayUtils.getScaleFactor(context) *
+                context.resources.getDimensionPixelSize(
+                    R.dimen.physical_power_button_center_screen_location_y
+                ))
+            .toInt()
     val windowCornerRadius = ScreenDecorationsUtils.getWindowCornerRadius(context)
 
     var occludeTransitionFinishedCallback: IRemoteTransitionFinishedCallback? = null

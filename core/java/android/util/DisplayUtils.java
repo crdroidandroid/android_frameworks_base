@@ -95,6 +95,9 @@ public class DisplayUtils {
         context.getDisplay().getDisplayInfo(displayInfo);
         final Display.Mode maxDisplayMode =
                 getMaximumResolutionDisplayMode(displayInfo.supportedModes);
+        if (maxDisplayMode == null) {
+            return 1f;
+        }
         final float scaleFactor = getPhysicalPixelDisplaySizeRatio(
                 maxDisplayMode.getPhysicalWidth(), maxDisplayMode.getPhysicalHeight(),
                 displayInfo.getNaturalWidth(), displayInfo.getNaturalHeight());
