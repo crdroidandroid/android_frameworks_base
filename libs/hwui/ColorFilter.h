@@ -117,6 +117,7 @@ private:
 class RuntimeColorFilter : public ColorFilter {
 public:
     RuntimeColorFilter(SkRuntimeEffectBuilder* builder) : mBuilder(builder) {}
+    ~RuntimeColorFilter() override { delete mBuilder; }
 
     void updateUniforms(JNIEnv* env, const char* name, const float vals[], int count,
                         bool isColor) {
