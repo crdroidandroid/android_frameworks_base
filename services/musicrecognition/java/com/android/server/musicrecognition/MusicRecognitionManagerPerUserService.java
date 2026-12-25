@@ -135,25 +135,24 @@ public final class MusicRecognitionManagerPerUserService extends
             }
             ComponentName serviceComponent = ComponentName.unflattenFromString(serviceName);
 
-            mRemoteService = new RemoteMusicRecognitionService(getContext(),
-                    serviceComponent, mUserId, this,
-                    new MusicRecognitionServiceCallback(clientCallback),
-                    mMaster.isBindInstantServiceAllowed(),
-                    mMaster.verbose);
-
             try {
                 mServiceInfo =
                         getContext()
                                 .createContextAsUser(UserHandle.of(mUserId), 0)
                                 .getPackageManager()
-                                .getServiceInfo(
-                                        mRemoteService.getComponentName(),
-                                        PackageManager.GET_META_DATA);
-                mAttributionTagFuture = mRemoteService.getAttributionTag();
-                Slog.i(TAG, "Remote service bound: " + mRemoteService.getComponentName());
+                                .getServiceInfo(serviceComponent, PackageManager.GET_META_DATA);
             } catch (PackageManager.NameNotFoundException e) {
-                Slog.e(TAG, "Service was not found.", e);
+                Slog.w(TAG, "Service was not found: " + serviceComponent);
+                return null;
             }
+
+            mRemoteService = new RemoteMusicRecognitionService(getContext(),
+                    serviceComponent, mUserId, this,
+                    new MusicRecognitionServiceCallback(clientCallback),
+                    mMaster.isBindInstantServiceAllowed(),
+                    mMaster.verbose);
+            mAttributionTagFuture = mRemoteService.getAttributionTag();
+            Slog.i(TAG, "Remote service bound: " + mRemoteService.getComponentName());
         }
 
         return mRemoteService;
