@@ -335,18 +335,13 @@ public class BluetoothControllerImpl implements BluetoothController, BluetoothCa
     }
 
     private int fetchBatteryLevel() {
-        synchronized (mConnectedDevices) {
-            if (mConnectedDevices.isEmpty()) {
-                return BluetoothDevice.BATTERY_LEVEL_UNKNOWN;
+        for (CachedBluetoothDevice device : getConnectedDevices()) {
+            int level = device.getBatteryLevel();
+            if (level != BluetoothDevice.BATTERY_LEVEL_UNKNOWN) {
+                return level;
             }
-            for (CachedBluetoothDevice device : mConnectedDevices) {
-                int level = device.getBatteryLevel();
-                if (level != BluetoothDevice.BATTERY_LEVEL_UNKNOWN) {
-                    return level;
-                }
-            }
-            return BluetoothDevice.BATTERY_LEVEL_UNKNOWN;
         }
+        return BluetoothDevice.BATTERY_LEVEL_UNKNOWN;
     }
 
     private void updateBattery() {
