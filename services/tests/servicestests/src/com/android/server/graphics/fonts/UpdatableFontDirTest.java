@@ -510,6 +510,52 @@ public final class UpdatableFontDirTest {
     }
 
     @Test
+    public void customFont_prependedToUpdatedFamily() throws Exception {
+        Function<Map<String, File>, FontConfig> configSupplier = (map) -> {
+            FontConfig.Font baseFont = newFont("base");
+            FontConfig.FontFamily baseFamily = newFamily(null, baseFont);
+            return new FontConfig(Collections.emptyList(),
+                    Collections.emptyList(),
+                    Arrays.asList(
+                            new FontConfig.NamedFamilyList(
+                                    Collections.singletonList(baseFamily), "sans-serif", null),
+                            new FontConfig.NamedFamilyList(
+                                    Collections.singletonList(baseFamily), "google-sans-flex",
+                                    null)),
+                    Collections.emptyList(), 0, 1);
+        };
+        UpdatableFontDir dir = new UpdatableFontDir(
+                mUpdatableFontFilesDir, mParser, mFakeFsverityUtil,
+                mConfigFile, mCurrentTimeSupplier, configSupplier);
+        dir.loadFontFileMap();
+
+        try (ParcelFileDescriptor fontFd = newFontFile("custom.ttf,1,CustomFont")) {
+            dir.installCustomFont(fontFd.getFileDescriptor());
+        }
+        dir.update(Arrays.asList(
+                newFontUpdateRequest("test.ttf,1,test", GOOD_SIGNATURE),
+                newAddFontFamilyRequest("<family name='google-sans-flex'>"
+                        + "  <font>test.ttf</font>"
+                        + "</family>")));
+
+        List<FontConfig.NamedFamilyList> namedFamilies =
+                dir.getSystemFontConfig().getNamedFamilyLists();
+        FontConfig.NamedFamilyList updated = null;
+        for (int i = namedFamilies.size() - 1; i >= 0; i--) {
+            if ("google-sans-flex".equals(namedFamilies.get(i).getName())) {
+                updated = namedFamilies.get(i);
+                break;
+            }
+        }
+        assertThat(updated).isNotNull();
+        assertThat(updated.getFamilies()).hasSize(2);
+        assertThat(updated.getFamilies().get(0).getFontList().get(0).getPostScriptName())
+                .isEqualTo("CustomFont");
+        assertThat(updated.getFamilies().get(1).getFontList().get(0).getPostScriptName())
+                .isEqualTo("test");
+    }
+
+    @Test
     public void isOverridableFamily_matchesUiFamiliesOnly() {
         assertThat(FontController.isOverridableFamily("sans-serif")).isTrue();
         assertThat(FontController.isOverridableFamily("google-sans-text")).isTrue();
