@@ -196,6 +196,7 @@
     <string name="usage_data_weekly">đã dùng trong tuần</string>
     <string name="usage_data_default_suffix">Dữ liệu</string>
     <string name="usage_wifi_default_suffix">Wifi</string>
+    <string name="usage_data_open_settings_a11y_action">Open data usage settings</string>
     <!-- Kill button in notification guts -->
     <string name="force_stop_dlg_title">Buộc dừng?</string>
     <string name="force_stop_dlg_text">Nếu buộc dừng thì ứng dụng có thể hoạt động sai.</string>
@@ -272,4 +273,6 @@
     <string name="enable_fiveg">Bật 5G</string>
     <!-- Blur QS tile -->
     <string name="quick_settings_blur_label">Làm mờ</string>
+    <!-- Lock screen hint when face unlock only starts after swiping up -->
+    <string name="face_unlock_swipe_up">Vuốt lên để dùng mở khóa bằng khuôn mặt...</string>
 </resources>

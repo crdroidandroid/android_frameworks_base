@@ -196,6 +196,7 @@
     <string name="usage_data_weekly">použité tento týždeň</string>
     <string name="usage_data_default_suffix">Dáta</string>
     <string name="usage_wifi_default_suffix">Wi-Fi</string>
+    <string name="usage_data_open_settings_a11y_action">Open data usage settings</string>
     <!-- Kill button in notification guts -->
     <string name="force_stop_dlg_title">Vynútiť zastavenie?</string>
     <string name="force_stop_dlg_text">Vynútené ukončenie môže spôsobiť nepredvídateľné správanie aplikácie.</string>
@@ -275,4 +276,6 @@
     <string name="enable_fiveg">Povoliť 5G</string>
     <!-- Blur QS tile -->
     <string name="quick_settings_blur_label">Blur</string>
+    <!-- Lock screen hint when face unlock only starts after swiping up -->
+    <string name="face_unlock_swipe_up">Swipe up for face unlock...</string>
 </resources>

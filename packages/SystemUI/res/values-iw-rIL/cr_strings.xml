@@ -196,6 +196,7 @@
     <string name="usage_data_weekly">שימוש השבוע</string>
     <string name="usage_data_default_suffix">נתונים</string>
     <string name="usage_wifi_default_suffix">Wi-Fi</string>
+    <string name="usage_data_open_settings_a11y_action">Open data usage settings</string>
     <!-- Kill button in notification guts -->
     <string name="force_stop_dlg_title">לאלץ עצירה?</string>
     <string name="force_stop_dlg_text">אם תיכפה עצירת יישום, ייתכן שהוא לא יפעל כהלכה.</string>
@@ -274,4 +275,6 @@
     <string name="enable_fiveg">הפעלת 5G</string>
     <!-- Blur QS tile -->
     <string name="quick_settings_blur_label">Blur</string>
+    <!-- Lock screen hint when face unlock only starts after swiping up -->
+    <string name="face_unlock_swipe_up">Swipe up for face unlock...</string>
 </resources>

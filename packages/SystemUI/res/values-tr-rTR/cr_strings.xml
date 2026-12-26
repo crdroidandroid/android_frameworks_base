@@ -84,15 +84,15 @@
     <string name="ax_dynamic_bar_hotspot_devices"><xliff:g id="count" example="3">%d</xliff:g> cihaz</string>
     <string name="ax_dynamic_bar_wireless_charging">Kablosuz Şarj</string>
     <string name="ax_dynamic_bar_until_full">dolana kadar</string>
-    <string name="ax_dynamic_bar_charger_current">Current</string>
-    <string name="ax_dynamic_bar_charger_power">Power</string>
-    <string name="ax_dynamic_bar_charger_voltage">Voltage</string>
-    <string name="ax_dynamic_bar_charger_temperature">Temp</string>
+    <string name="ax_dynamic_bar_charger_current">Akım</string>
+    <string name="ax_dynamic_bar_charger_power">Güç</string>
+    <string name="ax_dynamic_bar_charger_voltage">Gerilim</string>
+    <string name="ax_dynamic_bar_charger_temperature">Sıcaklık</string>
     <string name="ax_dynamic_bar_battery_saver">Pil Tasarrufu</string>
     <string name="ax_dynamic_bar_call">Çağrı</string>
     <string name="ax_dynamic_bar_incoming_call">Gelen Çağrı</string>
-    <string name="ax_dynamic_bar_call_speaker">Speaker</string>
-    <string name="ax_dynamic_bar_call_mute">Mute</string>
+    <string name="ax_dynamic_bar_call_speaker">Hoparlör</string>
+    <string name="ax_dynamic_bar_call_mute">Sessiz</string>
     <string name="ax_dynamic_bar_connected">Bağlandı</string>
     <string name="ax_dynamic_bar_disconnect">Bağlantıyı Kes</string>
     <string name="ax_dynamic_bar_no_devices">Cihaz yok</string>
@@ -103,9 +103,9 @@
     <string name="ax_dynamic_bar_connecting">Bağlanıyor\u2026</string>
     <string name="ax_dynamic_bar_one_device">1 cihaz</string>
     <string name="ax_dynamic_bar_bluetooth_device">Bluetooth cihazı</string>
-    <string name="ax_dynamic_bar_left_earbud">Left earbud</string>
-    <string name="ax_dynamic_bar_right_earbud">Right earbud</string>
-    <string name="ax_dynamic_bar_earbuds_case">Case</string>
+    <string name="ax_dynamic_bar_left_earbud">Sol kulaklık</string>
+    <string name="ax_dynamic_bar_right_earbud">Sağ kulaklık</string>
+    <string name="ax_dynamic_bar_earbuds_case">Kutu</string>
     <string name="ax_dynamic_bar_apps_count"><xliff:g id="count" example="2">%d</xliff:g> uygulamalar</string>
     <string name="ax_dynamic_bar_just_now">Az önce</string>
     <string name="ax_dynamic_bar_mins_ago"><xliff:g id="count" example="5">%d</xliff:g>dk. önce</string>
@@ -163,15 +163,15 @@
     <string name="smartspace_content_desc">Bir bakışta</string>
     <string name="smartspace_flight_qr_code">QR kod</string>
     <!-- Content description for the smartspace paging arrows [CHAR LIMIT=NONE] -->
-    <string name="accessibility_smartspace_previous_page">Previous page</string>
-    <string name="accessibility_smartspace_next_page">Next page</string>
+    <string name="accessibility_smartspace_previous_page">Önceki sayfa</string>
+    <string name="accessibility_smartspace_next_page">Sonraki sayfa</string>
     <!-- Ambient indication -->
-    <string name="accessibility_action_expand">Expand</string>
-    <string name="accessibility_now_playing_container_recognition_result_content_description">Identified song. %1$s, %2$s.</string>
-    <string name="accessibility_now_playing_container_song_searching_content_description">Identifying song</string>
-    <string name="accessibility_now_playing_like_icon">Add to favorites</string>
-    <string name="accessibility_now_playing_play_icon">Play on Default Music Player</string>
-    <string name="accessibility_now_playing_unlike_icon">Remove from favorites</string>
+    <string name="accessibility_action_expand">Genişlet</string>
+    <string name="accessibility_now_playing_container_recognition_result_content_description">Şarkı belirlendi: %1$s, %2$s.</string>
+    <string name="accessibility_now_playing_container_song_searching_content_description">Şarkı belirleniyor</string>
+    <string name="accessibility_now_playing_like_icon">Favorilere ekle</string>
+    <string name="accessibility_now_playing_play_icon">Varsayılan müzik oynatıcıda çal</string>
+    <string name="accessibility_now_playing_unlike_icon">Favorilerden kaldır</string>
     <string name="now_playing_label">Şimdi çalınıyor</string>
     <!-- On The Go -->
     <string name="onthego_notif_ticker">Yürüme modu etkinleştirildi</string>
@@ -196,13 +196,14 @@
     <string name="usage_data_weekly">bu hafta kullanıldı</string>
     <string name="usage_data_default_suffix">Veri</string>
     <string name="usage_wifi_default_suffix">Wi-Fi</string>
+    <string name="usage_data_open_settings_a11y_action">Veri kullanımı ayarlarını aç</string>
     <!-- Kill button in notification guts -->
     <string name="force_stop_dlg_title">Durmaya zorlansın mı?</string>
     <string name="force_stop_dlg_text">Uygulamayı zorla durdurursanız, hatalı davranabilir.</string>
     <!-- Label for UI element which allows to use lens on screenshot [CHAR LIMIT=30] -->
     <string name="screenshot_lens_label">Lens</string>
     <!-- Per-app volume panel -->
-    <string name="app_volume">App volume</string>
+    <string name="app_volume">Uygulama ses düzeyi</string>
     <string name="app_volume_no_active_apps">No active audio playback</string>
     <!-- Sound QS Tile -->
     <string name="quick_settings_sound_label">Ses</string>
@@ -273,4 +274,6 @@
     <string name="enable_fiveg">5G\'yi etkinleştir</string>
     <!-- Blur QS tile -->
     <string name="quick_settings_blur_label">Bulanıklık</string>
+    <!-- Lock screen hint when face unlock only starts after swiping up -->
+    <string name="face_unlock_swipe_up">Yüzle kilit açmak için yukarı kaydır…</string>
 </resources>
