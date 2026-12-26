@@ -277,5 +277,5 @@
     <!-- Blur QS tile -->
     <string name="quick_settings_blur_label">Размытие</string>
     <!-- Lock screen hint when face unlock only starts after swiping up -->
-    <string name="face_unlock_swipe_up">Swipe up for face unlock...</string>
+    <string name="face_unlock_swipe_up">Смахните вверх, для разблокировки лицом...</string>
 </resources>
