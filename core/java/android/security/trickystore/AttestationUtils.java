@@ -238,8 +238,14 @@ public final class AttestationUtils {
             return;
         }
 
-        Log.i(TAG, "initBootHash: No prop; attempting early TEE extraction");
-        hash = extractBootHashFromTee();
+        // On RKP-only devices keystore2 needs rkpd for the attestation key, but rkpd is not
+        // available yet at this point: the probe blocks boot for 10 seconds, then fails.
+        if (SystemProperties.getBoolean("remote_provisioning.tee.rkp_only", false)) {
+            Log.i(TAG, "initBootHash: No prop; RKP-only device, skipping early TEE extraction");
+        } else {
+            Log.i(TAG, "initBootHash: No prop; attempting early TEE extraction");
+            hash = extractBootHashFromTee();
+        }
         sBootHashFallback = hash == null;
         if (hash == null) {
             Log.w(TAG, "initBootHash: No TEE digest, trying keybox-derived fallback");
