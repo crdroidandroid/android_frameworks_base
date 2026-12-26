@@ -1413,6 +1413,16 @@ final class UpdatableFontDir {
         return getSystemFontConfig(/* includeCustomEmoji= */ true);
     }
 
+    private static FontConfig.NamedFamilyList prependCustomFont(
+            FontConfig.NamedFamilyList family, FontConfig.FontFamily customFamily) {
+        List<FontConfig.FontFamily> fallbackFamilies =
+                new ArrayList<>(family.getFamilies().size() + 1);
+        fallbackFamilies.add(customFamily);
+        fallbackFamilies.addAll(family.getFamilies());
+        return new FontConfig.NamedFamilyList(fallbackFamilies, family.getName(),
+                family.getFallback());
+    }
+
     private FontConfig getSystemFontConfig(boolean includeCustomEmoji) {
         FontConfig config = mConfigSupplier.apply(getPostScriptMap());
         PersistentSystemFontConfig.Config persistentConfig = readPersistentConfig();
@@ -1432,22 +1442,18 @@ final class UpdatableFontDir {
             }
         }
         boolean customFontApplied = false;
+        final String clockFamily = customFontFamily != null ? getClockFontFamilyName() : null;
+        FontConfig.FontFamily customFamily = null;
         if (customFontFamily != null && !customFontFamily.getFamilies().isEmpty()) {
-            FontConfig.FontFamily customFamily = customFontFamily.getFamilies().get(0);
+            customFamily = customFontFamily.getFamilies().get(0);
             // The clock family (config_clockFontFamily, e.g. google-sans-flex-clock) keeps its
             // own font. Its name matches the "google-sans" UI prefix, so it is excluded here.
-            final String clockFamily = getClockFontFamilyName();
             for (FontConfig.NamedFamilyList baseFamily : config.getNamedFamilyLists()) {
                 if (!FontController.isOverridableFamily(baseFamily.getName())
                         || isSameFamilyName(baseFamily.getName(), clockFamily)) {
                     continue;
                 }
-                List<FontConfig.FontFamily> fallbackFamilies =
-                        new ArrayList<>(baseFamily.getFamilies().size() + 1);
-                fallbackFamilies.add(customFamily);
-                fallbackFamilies.addAll(baseFamily.getFamilies());
-                mergedFamilies.add(new FontConfig.NamedFamilyList(fallbackFamilies,
-                        baseFamily.getName(), baseFamily.getFallback()));
+                mergedFamilies.add(prependCustomFont(baseFamily, customFamily));
                 customFontApplied = true;
             }
         }
@@ -1460,6 +1466,16 @@ final class UpdatableFontDir {
             }
             FontConfig.NamedFamilyList family = resolveFontFilesForNamedFamily(families.get(i));
             if (family != null) {
+                // Updated font families (e.g. GMS Google Sans updates) are appended after the
+                // preinstalled ones and would otherwise override the custom-font variants added
+                // above. Prepend the custom font to them as well so the selected font keeps
+                // priority over updated families.
+                if (customFamily != null
+                        && FontController.isOverridableFamily(family.getName())
+                        && !isSameFamilyName(family.getName(), clockFamily)) {
+                    family = prependCustomFont(family, customFamily);
+                    customFontApplied = true;
+                }
                 mergedFamilies.add(family);
             }
         }
