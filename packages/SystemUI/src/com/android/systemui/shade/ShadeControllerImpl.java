@@ -74,6 +74,7 @@ public final class ShadeControllerImpl extends BaseShadeControllerImpl {
 
     private boolean mExpandedVisible;
     private boolean mShadeWindowPrepared;
+    private boolean mTrimMemoryDeferred;
     private boolean mLockscreenOrShadeVisible;
     private ShadeVisibilityListener mShadeVisibilityListener;
     private final Handler mHandler = new Handler(Looper.getMainLooper());
@@ -311,6 +312,7 @@ public final class ShadeControllerImpl extends BaseShadeControllerImpl {
         }
 
         mShadeWindowPrepared = true;
+        mTrimMemoryDeferred = mHandler.hasCallbacks(mTrimMemoryRunnable);
         mHandler.removeCallbacks(mTrimMemoryRunnable);
         mNotificationShadeWindowController.setPanelVisible(true);
     }
@@ -324,7 +326,10 @@ public final class ShadeControllerImpl extends BaseShadeControllerImpl {
         mShadeWindowPrepared = false;
         if (!mExpandedVisible) {
             mNotificationShadeWindowController.setPanelVisible(false);
-            mHandler.postDelayed(mTrimMemoryRunnable, TRIM_MEMORY_DELAY_MS);
+            if (mTrimMemoryDeferred) {
+                mHandler.removeCallbacks(mTrimMemoryRunnable);
+                mHandler.postDelayed(mTrimMemoryRunnable, TRIM_MEMORY_DELAY_MS);
+            }
         }
     }
 
