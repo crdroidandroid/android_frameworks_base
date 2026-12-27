@@ -706,8 +706,9 @@ private fun KeyguardBatteryChip(
 
     // The icon carries the chip's colour; the label is surface content because the chip fills
     // with the glass surface. Neutral takes onSurfaceVariant — surfaceVariant would vanish into it.
+    val showBolt = info.isCharging && !info.isChargingPaused
     val accent = when {
-        info.isCharging -> BatteryChargingColor
+        showBolt -> BatteryChargingColor
         info.isPowerSave -> BatteryPowerSaveColor
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
@@ -728,7 +729,7 @@ private fun KeyguardBatteryChip(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             
-            if (info.isCharging) {
+            if (showBolt) {
                 AnimatedChargingBoltIcon(info.level, accent, BatteryIconSize)
             } else {
                 AnimatedBatteryFillIcon(info.level, accent, BatteryIconSize)

@@ -41,6 +41,8 @@ data class AxDynamicBarChipState(
 data class KeyguardBatteryInfo(
     val level: Int,
     val isCharging: Boolean,
+    /** Plugged in but held by the charging limit or an incompatible charger. */
+    val isChargingPaused: Boolean,
     val isPowerSave: Boolean,
     val isWireless: Boolean,
     val timeRemaining: String?,
@@ -124,10 +126,16 @@ constructor(
             keyguardIndicationController.powerIndicationFlow,
             batteryInteractor.powerSave,
             batteryInteractor.batteryTimeRemainingEstimate,
-        ) { level, powerIndication, powerSave, timeRemaining ->
+            combine(batteryInteractor.isCharging, batteryInteractor.isBatteryDefenderEnabled) {
+                charging,
+                defender ->
+                !charging || defender
+            },
+        ) { level, powerIndication, powerSave, timeRemaining, paused ->
             KeyguardBatteryInfo(
                 level = level ?: 0,
                 isCharging = powerIndication.isNotEmpty(),
+                isChargingPaused = powerIndication.isNotEmpty() && paused,
                 isPowerSave = powerSave,
                 isWireless = batteryController.isPluggedInWireless,
                 timeRemaining = timeRemaining,
@@ -135,7 +143,7 @@ constructor(
         }.stateIn(
             applicationScope,
             SharingStarted.Lazily,
-            KeyguardBatteryInfo(0, false, false, false, null),
+            KeyguardBatteryInfo(0, false, false, false, false, null),
         )
 
     private val _focusedEventId = MutableStateFlow<String?>(null)
