@@ -430,6 +430,11 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
         updateIconColor();
     }
 
+    /** Whether colored status bar icons are enabled, kept up to date by {@link #setIconStyle}. */
+    public boolean isNewIconStyle() {
+        return mNewIconStyle;
+    }
+
     public void setShowCount(boolean showCount) {
         mShowNotificationCount = showCount;
     }
