@@ -113,7 +113,7 @@ constructor(
         if (isTypeEnabled("app_switch")) appTracking.startListening()
         if (isTypeEnabled("torch")) torch.startListening()
         if (isTypeEnabled("biometric_unlock")) biometric.startListening()
-        if (isTypeEnabled("media") || isTypeEnabled("sports")) smartspace.startListening()
+        if (isTypeEnabled("now_playing") || isTypeEnabled("sports")) smartspace.startListening()
     }
 
     fun stopListening() {
@@ -165,7 +165,7 @@ constructor(
         if (isTypeEnabled("biometric_unlock")) biometric.startListening()
         else biometric.stopListening()
 
-        if (isTypeEnabled("media") || isTypeEnabled("sports")) smartspace.startListening()
+        if (isTypeEnabled("now_playing") || isTypeEnabled("sports")) smartspace.startListening()
         else smartspace.stopListening()
     }
 
@@ -260,7 +260,7 @@ constructor(
                 a + listOfNotNull(
                     appSwitch?.takeIf { isTypeEnabled("app_switch") },
                     audioRec?.takeIf { isTypeEnabled("audio_recording") },
-                    nowPlaying?.takeIf { isTypeEnabled("media") },
+                    nowPlaying?.takeIf { isTypeEnabled("now_playing") },
                 )
             }
         val transientGroup = combine(midGroup, lowGroup) { mid, low -> mid + low }
