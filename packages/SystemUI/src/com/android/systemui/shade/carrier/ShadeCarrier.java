@@ -50,6 +50,10 @@ public class ShadeCarrier extends LinearLayout {
     private CellSignalState mLastSignalState;
     private boolean mMobileSignalInitialized = false;
     private boolean mIsSingleCarrier;
+    @StyleRes
+    private int mTextAppearance;
+    private int mFgColor;
+    private int mBgColor;
 
     public ShadeCarrier(Context context) {
         super(context);
@@ -92,6 +96,10 @@ public class ShadeCarrier extends LinearLayout {
         mMobileGroup.setVisibility(View.GONE);
         mSpacer.setVisibility(View.GONE);
         mCarrierText.setVisibility(View.GONE);
+        // New views start with the default white tint
+        if (mTextAppearance != 0) {
+            mobileView.setStyleAndTint(mTextAppearance, mFgColor, mBgColor);
+        }
         addView(mobileView);
     }
 
@@ -162,6 +170,9 @@ public class ShadeCarrier extends LinearLayout {
 
     /** Update the text appearance of the text and the tint of the icon */
     public void updateTextAppearanceAndTint(@StyleRes int resId, int fgColor, int bgColor) {
+        mTextAppearance = resId;
+        mFgColor = fgColor;
+        mBgColor = bgColor;
         mCarrierText.setTextAppearance(resId);
         if (mModernMobileView != null) {
             mModernMobileView.setStyleAndTint(resId, fgColor, bgColor);

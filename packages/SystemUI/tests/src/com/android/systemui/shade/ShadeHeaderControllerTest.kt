@@ -291,6 +291,7 @@ class ShadeHeaderControllerTest : SysuiTestCase() {
 
     @Test
     fun updateConfig_changesFontStyle() {
+        Mockito.clearInvocations(carrierGroup)
         configurationController.notifyDensityOrFontScaleChanged()
 
         verify(clock).setTextAppearance(R.style.TextAppearance_QS_Status)
