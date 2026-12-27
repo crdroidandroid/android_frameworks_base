@@ -59,7 +59,7 @@ constructor(
     udfpsOverlayInteractor: UdfpsOverlayInteractor,
     val keyguardExpansion: AxDynamicBarKeyguardExpansion,
     val statusBarExpansion: AxDynamicBarStatusBarExpansion,
-    private val keyguardIndicationController: KeyguardIndicationController,
+    keyguardIndicationController: KeyguardIndicationController,
 ) {
     val isLowUdfps: StateFlow<Boolean> =
         udfpsOverlayInteractor.udfpsOverlayParams
@@ -121,13 +121,13 @@ constructor(
     val keyguardBatteryInfo: StateFlow<KeyguardBatteryInfo> =
         combine(
             batteryInteractor.level,
-            batteryInteractor.isCharging,
+            keyguardIndicationController.powerIndicationFlow,
             batteryInteractor.powerSave,
             batteryInteractor.batteryTimeRemainingEstimate,
-        ) { level, charging, powerSave, timeRemaining ->
+        ) { level, powerIndication, powerSave, timeRemaining ->
             KeyguardBatteryInfo(
                 level = level ?: 0,
-                isCharging = charging,
+                isCharging = powerIndication.isNotEmpty(),
                 isPowerSave = powerSave,
                 isWireless = batteryController.isPluggedInWireless,
                 timeRemaining = timeRemaining,
@@ -186,19 +186,8 @@ constructor(
         }
     }
 
-    // Re-compute charging string only when battery state changes. Polling this while idle is costly
-    // because KeyguardIndicationController formats through Resources on the main thread.
-    val batteryString: StateFlow<String> =
-        keyguardBatteryInfo
-            .map {
-                if (it.isCharging) {
-                    formatChargingString(keyguardIndicationController.powerChargingString)
-                } else {
-                    ""
-                }
-            }
-            .distinctUntilChanged()
-            .stateIn(applicationScope, SharingStarted.Lazily, "")
+    // Same text as the lock screen indication, empty when it shows none.
+    val batteryString: StateFlow<String> = keyguardIndicationController.powerIndicationFlow
 
     val isOnKeyguard: StateFlow<Boolean> = interactor.isOnKeyguard
 
@@ -373,10 +362,5 @@ constructor(
         private const val LOW_UDFPS_THRESHOLD = 0.93f
         private const val NO_OUTSIDE_COLLAPSE = -1L
         private const val SAME_GESTURE_TOLERANCE_MS = 100L
-    }
-
-    private fun formatChargingString(text: String?): String {
-        val cleaned = text?.trim()
-        return if (cleaned.isNullOrEmpty()) "" else cleaned
     }
 }
