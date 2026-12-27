@@ -97,10 +97,6 @@ constructor(
             openSession()
         }
         userTracker.addCallback(userCallback, bgExecutor)
-        nowPlayingJob =
-            applicationScope.launch {
-                ambientIndicationInteractor.ambientMusicState.collect { onAmbientMusic(it) }
-            }
     }
 
     fun stopListening() {
@@ -110,14 +106,27 @@ constructor(
             closeSession()
             allSports = emptyList()
             dismissedSportsKeys.clear()
-            lastNowPlayingTitle = null
-            dismissedNowPlayingTitle = null
             _sportsEvents.value = emptyList()
-            _nowPlayingEvent.value = null
         }
         userTracker.removeCallback(userCallback)
+    }
+
+    fun startNowPlaying() {
+        if (nowPlayingJob != null) return
+        nowPlayingJob =
+            applicationScope.launch {
+                ambientIndicationInteractor.ambientMusicState.collect { onAmbientMusic(it) }
+            }
+    }
+
+    fun stopNowPlaying() {
         nowPlayingJob?.cancel()
         nowPlayingJob = null
+        synchronized(lock) {
+            lastNowPlayingTitle = null
+            dismissedNowPlayingTitle = null
+            _nowPlayingEvent.value = null
+        }
     }
 
     fun clearSportsEvent(key: String, team1: String? = null, team2: String? = null) {
@@ -140,7 +149,6 @@ constructor(
 
     private fun onAmbientMusic(music: AmbientIndicationMusic?) {
         synchronized(lock) {
-            if (!listening) return
             val event = music?.let { toNowPlaying(it) }
             if (event == null) {
                 lastNowPlayingTitle = null
