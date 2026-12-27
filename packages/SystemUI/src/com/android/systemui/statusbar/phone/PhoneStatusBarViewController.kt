@@ -105,6 +105,8 @@ private constructor(
     private var extraTopDp = 0
     private var extraEndDp = 0
 
+    private val prepareShadeWindow = Runnable { shadeController.prepareShadeWindow() }
+
     // Creates a [View.OnTouchListener] that only handles mouse click events.
     private fun createMouseClickListener(onClick: () -> Unit): View.OnTouchListener =
         object : View.OnTouchListener {
@@ -300,6 +302,12 @@ private constructor(
                 PhoneStatusBarViewTouchHandler()
             }
         )
+        if (!SceneContainerFlag.isEnabled) {
+            mView.setTouchEndListener {
+                mView.removeCallbacks(prepareShadeWindow)
+                mView.post { shadeController.cancelShadeWindowPreparation() }
+            }
+        }
         statusBarContentInsetsProvider?.let {
             mView.setHasCornerCutoutFetcher { it.currentRotationHasCornerCutout() }
             mView.setInsetsFetcher { it.getStatusBarContentInsetsForCurrentRotation() }
@@ -365,29 +373,17 @@ private constructor(
         private var initialTouchY = 0f
         private var isIntercepting = false
         private val cachedEvents = mutableListOf<MotionEvent>()
-        private val prepareShadeWindow = Runnable { shadeController.prepareShadeWindow() }
-
-        /** Lets the shade window lay out between the finger landing and the drag starting. */
-        private fun updateShadeWindowPreparation(event: MotionEvent) {
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    if (shadeViewController.isViewEnabled) {
-                        mView.post(prepareShadeWindow)
-                    }
-                }
-                MotionEvent.ACTION_UP,
-                MotionEvent.ACTION_CANCEL -> {
-                    mView.removeCallbacks(prepareShadeWindow)
-                    mView.post { shadeController.cancelShadeWindowPreparation() }
-                }
-            }
-        }
 
         override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
             StatusBarEventForwardingModernization.assertInLegacyMode()
 
-            if (!SceneContainerFlag.isEnabled) {
-                updateShadeWindowPreparation(event)
+            // Lets the shade window lay out between the finger landing and the drag starting.
+            if (
+                !SceneContainerFlag.isEnabled &&
+                    event.actionMasked == MotionEvent.ACTION_DOWN &&
+                    shadeViewController.isViewEnabled
+            ) {
+                mView.post(prepareShadeWindow)
             }
 
             if (event.action == MotionEvent.ACTION_DOWN) {
@@ -433,9 +429,6 @@ private constructor(
         override fun onTouchEvent(event: MotionEvent): Boolean {
             StatusBarEventForwardingModernization.assertInLegacyMode()
 
-            if (!SceneContainerFlag.isEnabled && event.actionMasked != MotionEvent.ACTION_DOWN) {
-                updateShadeWindowPreparation(event)
-            }
             onTouch(event)
 
             // If panels aren't enabled, ignore the gesture and don't pass it down to the
