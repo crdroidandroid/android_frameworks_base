@@ -96,6 +96,17 @@ class AmbientIndicationService(
                 Log.i(TAG, "Hiding ambient indication.")
             }
             "com.google.android.ambientindication.action.AMBIENT_INDICATION_SHOW" -> {
+                val isSongSearching =
+                    intent.getBooleanExtra(
+                        "com.google.android.ambientindication.extra.IS_SONG_SEARCHING",
+                        false,
+                    )
+                if (ambientIndicationInteractor.shouldIgnoreRecognition(text, isSongSearching)) {
+                    alarmManager.cancel(mHideIndicationListener)
+                    ambientIndicationInteractor.hideAmbientMusic()
+                    Log.i(TAG, "Ignoring song played by this device.")
+                    return
+                }
                 val skipUnlock =
                     intent.getBooleanExtra(
                         "com.google.android.ambientindication.extra.SKIP_UNLOCK",
@@ -135,10 +146,7 @@ class AmbientIndicationService(
                                 "com.google.android.ambientindication.extra.IS_RECOGNITION_RESULT",
                                 false,
                             ),
-                            intent.getBooleanExtra(
-                                "com.google.android.ambientindication.extra.IS_SONG_SEARCHING",
-                                false,
-                            ),
+                            isSongSearching,
                             null,
                         ),
                     )

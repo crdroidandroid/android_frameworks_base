@@ -24,6 +24,7 @@ import com.android.systemui.axdynamicbar.model.RecordingState
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.util.ScrimUtils
+import com.google.android.systemui.keyguard.domain.interactor.AmbientIndicationInteractor
 import java.util.Objects
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -44,6 +45,7 @@ class NotificationIslandManager
 constructor(
     @Application private val context: Context,
     @Application private val applicationScope: CoroutineScope,
+    private val ambientIndicationInteractor: AmbientIndicationInteractor,
 ) {
     companion object {
         private const val TAG = "NotificationIslandManager"
@@ -1201,6 +1203,14 @@ constructor(
                 songTitle = title
                 artist = ""
             }
+        }
+
+        if (
+            _nowPlayingEvent.value?.songTitle != songTitle &&
+                ambientIndicationInteractor.isDevicePlayingMedia()
+        ) {
+            _nowPlayingEvent.value = null
+            return
         }
 
         val allActions = sbn.notification?.actions ?: emptyArray()
