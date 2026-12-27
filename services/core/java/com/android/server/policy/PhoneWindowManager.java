@@ -774,6 +774,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
     private final SparseArray<Set<Integer>> mConsumedKeysForDevice = new SparseArray<>();
     PowerManager.WakeLock mBroadcastWakeLock;
     PowerManager.WakeLock mPowerKeyWakeLock;
+    private PowerManager.WakeLock mAssistKeyWakeLock;
     boolean mHavePendingMediaKeyRepeatWithWakeLock;
 
     private int mCurrentUserId;
@@ -832,6 +833,8 @@ public class PhoneWindowManager implements WindowManagerPolicy {
     // Lineage additions
     private static final int MSG_TOGGLE_TORCH = 100;
     private static final int MSG_CAMERA_LONG_PRESS = 101;
+
+    private static final long ASSIST_KEY_WAKE_LOCK_TIMEOUT_MS = 2000;
 
     private CameraManager mCameraManager;
     private String mRearFlashCameraId;
@@ -2424,6 +2427,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
             case CYCLE_RINGER_MODE:
             case SILENCE_CALL:
             case SLEEP:
+            case TORCH:
                 return true;
             case LAUNCH_CAMERA:
             case SCREENSHOT:
@@ -3014,6 +3018,9 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                 "PhoneWindowManager.mBroadcastWakeLock");
         mPowerKeyWakeLock = mPowerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,
                 "PhoneWindowManager.mPowerKeyWakeLock");
+        mAssistKeyWakeLock = mPowerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,
+                "PhoneWindowManager.mAssistKeyWakeLock");
+        mAssistKeyWakeLock.setReferenceCounted(false);
         mLidKeyboardAccessibility = mContext.getResources().getInteger(
                 com.android.internal.R.integer.config_lidKeyboardAccessibility);
         mLidNavigationAccessibility = mContext.getResources().getInteger(
@@ -6031,6 +6038,10 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                         isWakeKey = mWakeOnAssistKeyPress;
                         if (!isWakeKey) {
                             useHapticFeedback = false;
+                        }
+                        // Stay awake until the long press is detected.
+                        if (mAssistLongPressAction != Action.NOTHING) {
+                            mAssistKeyWakeLock.acquire(ASSIST_KEY_WAKE_LOCK_TIMEOUT_MS);
                         }
                     }
 
