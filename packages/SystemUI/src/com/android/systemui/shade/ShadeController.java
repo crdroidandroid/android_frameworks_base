@@ -209,6 +209,16 @@ public interface ShadeController extends CoreStartable {
     void makeExpandedVisible(boolean force);
 
     /**
+     * Shows the still empty shade window ahead of a possible drag, so that its first layout does
+     * not share a frame with the start of the expansion. The shade is not considered visible until
+     * it starts expanding. Must be followed by {@link #cancelShadeWindowPreparation()}.
+     */
+    default void prepareShadeWindow() {}
+
+    /** Hides the window shown by {@link #prepareShadeWindow()} if the shade did not expand. */
+    default void cancelShadeWindowPreparation() {}
+
+    /**
      * Returns whether the shade is expanded and visible.
      *
      * @deprecated no longer needed once keyguard is a sibling view to the shade
