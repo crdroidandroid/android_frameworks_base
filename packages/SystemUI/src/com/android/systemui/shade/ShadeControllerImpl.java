@@ -73,6 +73,7 @@ public final class ShadeControllerImpl extends BaseShadeControllerImpl {
     private static final long TRIM_MEMORY_DELAY_MS = 500;
 
     private boolean mExpandedVisible;
+    private boolean mShadeWindowPrepared;
     private boolean mLockscreenOrShadeVisible;
     private ShadeVisibilityListener mShadeVisibilityListener;
     private final Handler mHandler = new Handler(Looper.getMainLooper());
@@ -300,6 +301,31 @@ public final class ShadeControllerImpl extends BaseShadeControllerImpl {
         notifyVisibilityChanged(true);
         getCommandQueue().recomputeDisableFlags(getDisplayId(), !force /* animate */);
         notifyExpandedVisibleChanged(true);
+    }
+
+    @Override
+    public void prepareShadeWindow() {
+        if (mExpandedVisible || !getCommandQueue().panelsEnabled()
+                || mKeyguardStateController.isShowing() || !getNpvc().isFullyCollapsed()) {
+            return;
+        }
+
+        mShadeWindowPrepared = true;
+        mHandler.removeCallbacks(mTrimMemoryRunnable);
+        mNotificationShadeWindowController.setPanelVisible(true);
+    }
+
+    @Override
+    public void cancelShadeWindowPreparation() {
+        if (!mShadeWindowPrepared) {
+            return;
+        }
+
+        mShadeWindowPrepared = false;
+        if (!mExpandedVisible) {
+            mNotificationShadeWindowController.setPanelVisible(false);
+            mHandler.postDelayed(mTrimMemoryRunnable, TRIM_MEMORY_DELAY_MS);
+        }
     }
 
     @Override
