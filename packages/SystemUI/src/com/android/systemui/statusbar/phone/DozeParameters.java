@@ -99,6 +99,7 @@ public class DozeParameters implements
     private final Optional<MinModeManager> mMinModeManager;
 
     private boolean mControlScreenOffAnimation;
+    private final boolean mControlUnlockedScreenOffConfig;
     private boolean mIsQuickPickupEnabled;
 
     private boolean mKeyguardVisible;
@@ -151,7 +152,10 @@ public class DozeParameters implements
         mBatteryController = batteryController;
         dumpManager.registerDumpable("DozeParameters", this);
 
-        mControlScreenOffAnimation = !getDisplayNeedsBlanking();
+        mControlUnlockedScreenOffConfig = mResources.getBoolean(
+                R.bool.config_controlUnlockedScreenOff);
+        mControlScreenOffAnimation = mControlUnlockedScreenOffConfig
+                && !getDisplayNeedsBlanking();
         mPowerManager = powerManager;
         mPowerManager.setDozeAfterScreenOff(!mControlScreenOffAnimation);
         mScreenOffAnimationController = screenOffAnimationController;
@@ -332,7 +336,7 @@ public class DozeParameters implements
     }
 
     public void updateControlScreenOff() {
-        if (!getDisplayNeedsBlanking()) {
+        if (mControlUnlockedScreenOffConfig && !getDisplayNeedsBlanking()) {
             final boolean controlScreenOff =
                     getAlwaysOn() && (mKeyguardVisible || shouldControlUnlockedScreenOff());
             if (SceneContainerFlag.isEnabled()) {
@@ -349,7 +353,7 @@ public class DozeParameters implements
      * possible if AOD isn't even enabled or if the display needs blanking.
      */
     public boolean canControlUnlockedScreenOff() {
-        return getAlwaysOn() && !getDisplayNeedsBlanking();
+        return mControlUnlockedScreenOffConfig && getAlwaysOn() && !getDisplayNeedsBlanking();
     }
 
     /**
@@ -390,6 +394,9 @@ public class DozeParameters implements
      * delayed for a few seconds. This might be useful to play animations without reducing FPS.
      */
     public boolean shouldDelayDisplayDozeTransition() {
+        if (!mControlUnlockedScreenOffConfig) {
+            return false;
+        }
         if (mTransitionInteractor.getTransitionState().getValue().getTo() == KeyguardState.AOD) {
             return true;
         }

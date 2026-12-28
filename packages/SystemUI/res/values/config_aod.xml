@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     Copyright (C) 2026 The crDroid Project
+
+     Licensed under the Apache License, Version 2.0 (the "License");
+     you may not use this file except in compliance with the License.
+     You may obtain a copy of the License at
+
+          http://www.apache.org/licenses/LICENSE-2.0
+
+     Unless required by applicable law or agreed to in writing, software
+     distributed under the License is distributed on an "AS IS" BASIS,
+     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     See the License for the specific language governing permissions and
+     limitations under the License.
+-->
+<resources>
+    <!-- Whether SystemUI controls the screen-off transition when AOD is enabled.
+         When false, PowerManager is asked to doze after the screen is off so
+         DisplayPowerController can play the configured screen-off animation with the
+         panel still at normal brightness, and DozeService enters AOD right after
+         that animation instead of delaying it behind the SystemUI unlocked-to-AOD
+         animation. -->
+    <bool name="config_controlUnlockedScreenOff">true</bool>
+</resources>
