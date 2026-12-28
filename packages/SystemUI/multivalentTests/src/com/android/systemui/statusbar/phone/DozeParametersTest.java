@@ -126,6 +126,8 @@ public class DozeParametersTest extends SysuiTestCase {
                 .thenReturn(mFoldAodAnimationController);
         when(mUserTracker.getUserId()).thenReturn(ActivityManager.getCurrentUser());
         when(mMinModeManager.isMinModeEnabled()).thenReturn(false);
+        when(mResources.getBoolean(
+                com.android.systemui.res.R.bool.config_controlUnlockedScreenOff)).thenReturn(true);
 
         SecureSettings secureSettings = new FakeSettings();
         FakeExecutor uiExecutor = new FakeExecutor(new FakeSystemClock());
@@ -164,6 +166,39 @@ public class DozeParametersTest extends SysuiTestCase {
         // UnlockedScreenOffAnimationController's tests.
         when(mUnlockedScreenOffAnimationController.shouldPlayUnlockedScreenOffAnimation())
                 .thenReturn(false);
+    }
+
+    @Test
+    public void testControlUnlockedScreenOffDisabled_dozeAfterScreenOff() {
+        when(mResources.getBoolean(
+                com.android.systemui.res.R.bool.config_controlUnlockedScreenOff)).thenReturn(false);
+
+        mDozeParameters = new DozeParameters(
+            mContext,
+            mHandler,
+            new FakeExecutor(new FakeSystemClock()),
+            mResources,
+            mAmbientDisplayConfiguration,
+            mAlwaysOnDisplayPolicy,
+            mPowerManager,
+            mBatteryController,
+            mTunerService,
+            mDumpManager,
+            mScreenOffAnimationController,
+            Optional.of(mSysUIUnfoldComponent),
+            mUnlockedScreenOffAnimationController,
+            mKeyguardUpdateMonitor,
+            mConfigurationController,
+            mStatusBarStateController,
+            mUserTracker,
+            mDozeInteractor,
+            mKeyguardTransitionInteractor,
+            new FakeSettings(),
+            Optional.of(mMinModeManager)
+        );
+
+        assertFalse(mDozeParameters.shouldControlScreenOff());
+        assertTrue(mPowerManagerDozeAfterScreenOff);
     }
 
     @Test

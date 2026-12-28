@@ -20,6 +20,7 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.display.domain.interactor.DisplayStateInteractor
 import com.android.systemui.keyguard.WakefulnessLifecycle
+import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeViewController
 import com.android.systemui.shade.domain.interactor.ShadeLockscreenInteractor
 import com.android.systemui.statusbar.LiftReveal
@@ -227,6 +228,10 @@ constructor(
      * on the current state of the device.
      */
     fun shouldPlayUnlockedScreenOffAnimation(): Boolean {
+        if (!context.resources.getBoolean(R.bool.config_controlUnlockedScreenOff)) {
+            return false
+        }
+
         // If we haven't been initialized yet, we don't have a StatusBar/LightRevealScrim yet, so we
         // can't perform the animation.
         if (!initialized) {

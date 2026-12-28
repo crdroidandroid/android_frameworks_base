@@ -2408,9 +2408,17 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
         // finish.  Then finish up now to prevent a jarring transition back
         // to screen on if we skipped blocking screen on as usual.
         if (mPendingScreenOff && target != Display.STATE_OFF) {
-            setScreenState(Display.STATE_OFF, reason);
-            mPendingScreenOff = false;
-            mPowerState.dismissColorFadeResources();
+            if (Display.isDozeState(target)) {
+                // The screen-off animation has ended and AOD is next. Let the
+                // doze branch below switch to the doze state directly instead of
+                // reporting an intermediate screen-off transition.
+                mPendingScreenOff = false;
+                mPowerState.dismissColorFadeResources();
+            } else {
+                setScreenState(Display.STATE_OFF, reason);
+                mPendingScreenOff = false;
+                mPowerState.dismissColorFadeResources();
+            }
         }
 
         if (target == Display.STATE_ON) {
