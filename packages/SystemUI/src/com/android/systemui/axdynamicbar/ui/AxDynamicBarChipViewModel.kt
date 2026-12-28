@@ -10,8 +10,11 @@ import com.android.systemui.axdynamicbar.model.IslandEvent
 import com.android.systemui.statusbar.chips.ui.model.OngoingActivityChipModel
 import com.android.systemui.biometrics.AuthController
 import com.android.systemui.biometrics.domain.interactor.UdfpsOverlayInteractor
+import com.android.systemui.common.ui.domain.interactor.ConfigurationInteractor
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
+import com.android.systemui.res.R
+import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.statusbar.KeyguardIndicationController
 import com.android.systemui.statusbar.pipeline.battery.domain.interactor.BatteryInteractor
 import com.android.systemui.statusbar.policy.BatteryController
@@ -62,18 +65,32 @@ constructor(
     val keyguardExpansion: AxDynamicBarKeyguardExpansion,
     val statusBarExpansion: AxDynamicBarStatusBarExpansion,
     keyguardIndicationController: KeyguardIndicationController,
+    @ShadeDisplayAware configurationInteractor: ConfigurationInteractor,
 ) {
-    val isLowUdfps: StateFlow<Boolean> =
-        udfpsOverlayInteractor.udfpsOverlayParams
-            .map { params ->
-                if (!authController.isUdfpsSupported) return@map false
+    /** How far to lower the chip to clear the sensor, or null if it has to go above it. */
+    val keyguardChipDropPx: StateFlow<Int?> =
+        combine(
+                udfpsOverlayInteractor.udfpsOverlayParams,
+                configurationInteractor.dimensionPixelSize(
+                    setOf(
+                        R.dimen.keyguard_affordance_vertical_offset,
+                        R.dimen.dynamic_bar_keyguard_chip_clearance,
+                        R.dimen.dynamic_bar_keyguard_chip_max_drop,
+                    )
+                ),
+            ) { params, dimens ->
+                if (!authController.isUdfpsSupported) return@combine 0
                 val sensorBottom = params.sensorBounds.bottom
                 val displayHeight = params.naturalDisplayHeight
-                if (displayHeight <= 0) return@map false
-                sensorBottom > displayHeight * LOW_UDFPS_THRESHOLD
+                if (displayHeight <= 0) return@combine 0
+                val chipSpace =
+                    dimens.getValue(R.dimen.keyguard_affordance_vertical_offset) +
+                        dimens.getValue(R.dimen.dynamic_bar_keyguard_chip_clearance)
+                val drop = (chipSpace - (displayHeight - sensorBottom)).coerceAtLeast(0)
+                drop.takeIf { it <= dimens.getValue(R.dimen.dynamic_bar_keyguard_chip_max_drop) }
             }
             .distinctUntilChanged()
-            .stateIn(applicationScope, SharingStarted.Eagerly, false)
+            .stateIn(applicationScope, SharingStarted.Eagerly, 0)
 
     val chipState: StateFlow<AxDynamicBarChipState?> =
         interactor.uiState
@@ -367,7 +384,6 @@ constructor(
     }
 
     companion object {
-        private const val LOW_UDFPS_THRESHOLD = 0.93f
         private const val NO_OUTSIDE_COLLAPSE = -1L
         private const val SAME_GESTURE_TOLERANCE_MS = 100L
     }

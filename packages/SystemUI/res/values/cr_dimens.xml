@@ -107,4 +107,9 @@
 
     <!-- Dual shade -->
     <dimen name="dual_shade_notifications_top_margin">12dp</dimen>
+
+    <!-- Tallest lock screen Dynamic Bar chip (48dp) plus a gap to the sensor area -->
+    <dimen name="dynamic_bar_keyguard_chip_clearance">52dp</dimen>
+    <!-- Furthest the chip may drop below the shortcut row before it goes above the icon -->
+    <dimen name="dynamic_bar_keyguard_chip_max_drop">12dp</dimen>
 </resources>

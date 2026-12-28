@@ -123,7 +123,7 @@ constructor(
                             viewModel.keyguardExpansion.collapseSettled.first()
                         }
                         if (!viewModel.keyguardExpansion.isExpanded.value) {
-                            applyCollapsedLp(composeView, viewModel.isLowUdfps.value)
+                            applyCollapsedLp(composeView, viewModel.keyguardChipDropPx.value)
                             restoreHiddenViews(constraintLayout)
                         }
                     }
@@ -139,10 +139,10 @@ constructor(
                         }
                     }
                 }
-                combine(viewModel.isKeyguardExpanded, viewModel.isLowUdfps) { expanded, lowUdfps ->
-                    expanded to lowUdfps
-                }.collect { (expanded, lowUdfps) ->
-                    onExpandedStateChanged(constraintLayout, composeView, expanded, lowUdfps)
+                combine(viewModel.isKeyguardExpanded, viewModel.keyguardChipDropPx) { expanded, dropPx ->
+                    expanded to dropPx
+                }.collect { (expanded, dropPx) ->
+                    onExpandedStateChanged(constraintLayout, composeView, expanded, dropPx)
                 }
             }
         }
@@ -152,7 +152,7 @@ constructor(
         constraintLayout: ConstraintLayout,
         composeView: View,
         expanded: Boolean,
-        lowUdfps: Boolean,
+        dropPx: Int?,
     ) {
         rebindPreDrawAction(constraintLayout, expanded)
         TransitionManager.endTransitions(constraintLayout)
@@ -162,6 +162,8 @@ constructor(
             viewsHidden = true
             setHiddenViewsVisibility(constraintLayout, View.INVISIBLE)
             applyExpandedLp(composeView)
+        } else if (!viewsHidden) {
+            applyCollapsedLp(composeView, dropPx)
         }
     }
 
@@ -198,7 +200,7 @@ constructor(
 
     override fun applyConstraints(constraintSet: ConstraintSet) {
         val expanded = viewModel.isKeyguardExpanded.value
-        val lowUdfps = viewModel.isLowUdfps.value
+        val dropPx = viewModel.keyguardChipDropPx.value
         val bottomProtectionPx = EXPANDED_BOTTOM_PROTECTION_DP.dpToPx(context)
         val chipAboveLockPx = CHIP_ABOVE_LOCK_MARGIN_DP.dpToPx(context)
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -219,7 +221,7 @@ constructor(
                     connect(chipViewId, ConstraintSet.START, ConstraintSet.PARENT_ID, ConstraintSet.START)
                     connect(chipViewId, ConstraintSet.END, ConstraintSet.PARENT_ID, ConstraintSet.END)
                 }
-                lowUdfps -> {
+                dropPx == null -> {
                     constrainWidth(chipViewId, wrap)
                     constrainHeight(chipViewId, wrap)
                     connect(chipViewId, ConstraintSet.BOTTOM, R.id.device_entry_icon_view, ConstraintSet.TOP, chipAboveLockPx)
@@ -229,7 +231,7 @@ constructor(
                 else -> {
                     constrainWidth(chipViewId, wrap)
                     constrainHeight(chipViewId, wrap)
-                    connect(chipViewId, ConstraintSet.BOTTOM, R.id.start_button, ConstraintSet.BOTTOM)
+                    connect(chipViewId, ConstraintSet.BOTTOM, R.id.start_button, ConstraintSet.BOTTOM, -dropPx)
                     connect(chipViewId, ConstraintSet.START, R.id.start_button, ConstraintSet.END)
                     connect(chipViewId, ConstraintSet.END, R.id.end_button, ConstraintSet.START)
                 }
@@ -260,14 +262,14 @@ constructor(
         composeView.layoutParams = lp
     }
 
-    private fun applyCollapsedLp(composeView: View, lowUdfps: Boolean) {
+    private fun applyCollapsedLp(composeView: View, dropPx: Int?) {
         val lp = composeView.layoutParams as ConstraintLayout.LayoutParams
         lp.width = ViewGroup.LayoutParams.WRAP_CONTENT
         lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
         lp.topMargin = 0
         lp.topToTop = UNSET
         lp.topToBottom = UNSET
-        if (lowUdfps) {
+        if (dropPx == null) {
             lp.bottomToTop = R.id.device_entry_icon_view
             lp.bottomToBottom = UNSET
             lp.bottomMargin = CHIP_ABOVE_LOCK_MARGIN_DP.dpToPx(context)
@@ -278,7 +280,7 @@ constructor(
         } else {
             lp.bottomToBottom = R.id.start_button
             lp.bottomToTop = UNSET
-            lp.bottomMargin = 0
+            lp.bottomMargin = -dropPx
             lp.startToEnd = R.id.start_button
             lp.endToStart = R.id.end_button
             lp.startToStart = UNSET
