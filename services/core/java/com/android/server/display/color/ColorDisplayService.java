@@ -1775,11 +1775,17 @@ public final class ColorDisplayService extends SystemService {
          * @param cct the color temperature in Kelvin.
          */
         public boolean setDisplayWhiteBalanceColorTemperature(int cct) {
+            return setDisplayWhiteBalanceColorTemperature(cct, /* immediate= */ false);
+        }
+
+        private boolean setDisplayWhiteBalanceColorTemperature(int cct, boolean immediate) {
             // Update the transform target CCT even if it can't be applied.
             mDisplayWhiteBalanceTintController.setTargetCct(cct);
 
             if (mDisplayWhiteBalanceTintController.isActivated()) {
-                mHandler.sendEmptyMessage(MSG_APPLY_DISPLAY_WHITE_BALANCE);
+                Message msg = mHandler.obtainMessage(MSG_APPLY_DISPLAY_WHITE_BALANCE,
+                        immediate ? 1 : 0, 0);
+                mHandler.sendMessage(msg);
                 return true;
             }
             return false;
@@ -1794,10 +1800,19 @@ public final class ColorDisplayService extends SystemService {
          * Reset the CCT value for the display white balance transform to its default value.
          */
         public boolean resetDisplayWhiteBalanceColorTemperature() {
+            return resetDisplayWhiteBalanceColorTemperature(/* immediate= */ false);
+        }
+
+        /**
+         * Reset the CCT value for the display white balance transform to its default value.
+         *
+         * @param immediate whether to apply the reset without a color matrix animation.
+         */
+        public boolean resetDisplayWhiteBalanceColorTemperature(boolean immediate) {
             int temperatureDefault = getContext().getResources()
                     .getInteger(R.integer.config_displayWhiteBalanceColorTemperatureDefault);
             Slog.d(TAG, "resetDisplayWhiteBalanceColorTemperature: " + temperatureDefault);
-            return setDisplayWhiteBalanceColorTemperature(temperatureDefault);
+            return setDisplayWhiteBalanceColorTemperature(temperatureDefault, immediate);
         }
 
         /**
@@ -1977,7 +1992,7 @@ public final class ColorDisplayService extends SystemService {
                     applyTint(mNightDisplayTintController, false);
                     break;
                 case MSG_APPLY_DISPLAY_WHITE_BALANCE:
-                    applyTintByCct(mDisplayWhiteBalanceTintController, false);
+                    applyTintByCct(mDisplayWhiteBalanceTintController, msg.arg1 != 0);
                     break;
                 case MSG_APPLY_UPDATE_DISPLAY_ENGINE:
                     mDisplayEngineController.updateBalance(getContext(), mCurrentUser);

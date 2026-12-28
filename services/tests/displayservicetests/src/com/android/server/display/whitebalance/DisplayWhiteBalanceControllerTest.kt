@@ -56,13 +56,14 @@ class DisplayWhiteBalanceControllerTest {
     private val mockColorTemperatureFilter = mock<AmbientFilter>()
     private val mockThrottler = mock<DisplayWhiteBalanceThrottler>()
     private val mockDisplayDeviceConfig = mock<DisplayDeviceConfig>()
+    private val mockColorDisplayServiceInternal = mock<ColorDisplayServiceInternal>()
     private val testHandler = TestHandler(null)
 
     @Before
     fun setUp() {
         localServiceKeeperRule.overrideLocalService(
             ColorDisplayServiceInternal::class.java,
-            mock<ColorDisplayServiceInternal>()
+            mockColorDisplayServiceInternal
         )
     }
 
@@ -91,6 +92,28 @@ class DisplayWhiteBalanceControllerTest {
         testHandler.flush()
         verify(mockBrightnessSensor).setEnabled(false)
         verify(mockColorTemperatureSensor).setEnabled(false)
+    }
+
+    @Test
+    fun testDisableResetsColorTemperatureWithAnimationByDefault() {
+        val controller = createDisplayWhiteBalanceController()
+        controller.setEnabled(true)
+
+        controller.setEnabled(false)
+
+        verify(mockColorDisplayServiceInternal)
+            .resetDisplayWhiteBalanceColorTemperature(false)
+    }
+
+    @Test
+    fun testDisableResetsColorTemperatureImmediately() {
+        val controller = createDisplayWhiteBalanceController()
+        controller.setEnabled(true)
+
+        controller.setEnabled(false, true)
+
+        verify(mockColorDisplayServiceInternal)
+            .resetDisplayWhiteBalanceColorTemperature(true)
     }
 
     @Test

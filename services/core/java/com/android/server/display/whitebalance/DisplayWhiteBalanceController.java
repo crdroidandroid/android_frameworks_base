@@ -343,10 +343,26 @@ public class DisplayWhiteBalanceController implements
      * @return Whether the method succeeded or not.
      */
     public boolean setEnabled(boolean enabled) {
+        return setEnabled(enabled, /* resetImmediately= */ false);
+    }
+
+    /**
+     * Enable/disable the controller, optionally resetting the display color
+     * temperature without an animation.
+     *
+     * @param enabled
+     *      Whether the controller should be on/off.
+     * @param resetImmediately
+     *      Whether a disable should apply the reset color temperature without
+     *      running the color matrix transition animation.
+     *
+     * @return Whether the method succeeded or not.
+     */
+    public boolean setEnabled(boolean enabled, boolean resetImmediately) {
         if (enabled) {
             return enable();
         } else {
-            return disable();
+            return disable(resetImmediately);
         }
     }
 
@@ -691,7 +707,7 @@ public class DisplayWhiteBalanceController implements
         return true;
     }
 
-    private boolean disable() {
+    private boolean disable(boolean resetImmediately) {
         if (!mEnabled) {
             return false;
         }
@@ -708,7 +724,8 @@ public class DisplayWhiteBalanceController implements
         mThrottler.clear();
         mAmbientColorTemperature = -1.0f;
         mPendingAmbientColorTemperature = -1.0f;
-        mColorDisplayServiceInternal.resetDisplayWhiteBalanceColorTemperature();
+        mColorDisplayServiceInternal.resetDisplayWhiteBalanceColorTemperature(
+                resetImmediately);
         return true;
     }
 
