@@ -1897,7 +1897,12 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
                 mDisplayWhiteBalanceController.setEnabled(true);
                 mDisplayWhiteBalanceController.updateDisplayColorTemperature();
             } else {
-                mDisplayWhiteBalanceController.setEnabled(false);
+                // Leaving STATE_ON (e.g. entering doze/AOD) is hidden by the
+                // screen transition, so reset without animating the matrix over
+                // the incoming doze screen. Disabling the setting while the
+                // screen is on keeps the normal transition animation.
+                mDisplayWhiteBalanceController.setEnabled(false,
+                        /* resetImmediately= */ state != Display.STATE_ON);
             }
         }
 
