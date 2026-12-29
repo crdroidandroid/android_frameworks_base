@@ -24,7 +24,9 @@ import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.widget.ImageView
+import com.android.internal.R as InternalR
 import com.android.systemui.qs.tileimpl.QSTileImpl
+import com.android.systemui.qs.tileimpl.ThemedTileIcons
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.core.NewStatusBarIcons
 import java.util.concurrent.CopyOnWriteArrayList
@@ -36,36 +38,27 @@ import kotlinx.coroutines.flow.asStateFlow
 
 object ThemeIconController {
 
-    private val SIGNAL_4BAR_NAMES = arrayOf(
-        "ic_signal_cellular_0_4_bar",
-        "ic_signal_cellular_1_4_bar",
-        "ic_signal_cellular_2_4_bar",
-        "ic_signal_cellular_3_4_bar",
-        "ic_signal_cellular_4_4_bar",
+    private val SIGNAL_4BAR_ICONS = intArrayOf(
+        InternalR.drawable.ic_signal_cellular_0_4_bar,
+        InternalR.drawable.ic_signal_cellular_1_4_bar,
+        InternalR.drawable.ic_signal_cellular_2_4_bar,
+        InternalR.drawable.ic_signal_cellular_3_4_bar,
+        InternalR.drawable.ic_signal_cellular_4_4_bar,
     )
 
-    private val SIGNAL_5BAR_NAMES = arrayOf(
-        "ic_signal_cellular_0_5_bar",
-        "ic_signal_cellular_1_5_bar",
-        "ic_signal_cellular_2_5_bar",
-        "ic_signal_cellular_3_5_bar",
-        "ic_signal_cellular_4_5_bar",
-        "ic_signal_cellular_5_5_bar",
-    )
-
-    private val WIFI_ICON_NAMES = arrayOf(
-        "ic_wifi_signal_0",
-        "ic_wifi_signal_1",
-        "ic_wifi_signal_2",
-        "ic_wifi_signal_3",
-        "ic_wifi_signal_4",
+    private val SIGNAL_5BAR_ICONS = intArrayOf(
+        InternalR.drawable.ic_signal_cellular_0_5_bar,
+        InternalR.drawable.ic_signal_cellular_1_5_bar,
+        InternalR.drawable.ic_signal_cellular_2_5_bar,
+        InternalR.drawable.ic_signal_cellular_3_5_bar,
+        InternalR.drawable.ic_signal_cellular_4_5_bar,
+        InternalR.drawable.ic_signal_cellular_5_5_bar,
     )
 
     private val _themeVersion = MutableStateFlow(0L)
     val themeVersion: StateFlow<Long> = _themeVersion.asStateFlow()
 
     private val refreshCallbacks = CopyOnWriteArrayList<Runnable>()
-    @Volatile private var wifiResIds: IntArray? = null
 
     @JvmStatic
     fun registerRefreshCallback(callback: Runnable) {
@@ -93,25 +86,27 @@ object ThemeIconController {
 
     @JvmStatic
     fun getThemedSignalIcon(context: Context, level: Int, numLevels: Int): Drawable? {
-        val engine = ThemeEngine.getInstance(context) ?: return null
-        val names = if (numLevels > 5) SIGNAL_5BAR_NAMES else SIGNAL_4BAR_NAMES
-        if (level < 0 || level >= names.size) return null
-        val d = engine.getSystemThemeIconDrawable(names[level]) ?: return null
+        val icons = if (numLevels > 5) SIGNAL_5BAR_ICONS else SIGNAL_4BAR_ICONS
+        val resId = icons.getOrNull(level) ?: return null
+        val d =
+            ThemeEngine.getInstance(context)
+                ?.getSystemThemeIconDrawable(context.resources.getResourceEntryName(resId))
+                ?: ThemedTileIcons.getOverlaidDrawable(context, resId)
+                ?: return null
         return scaleDrawable(context, d, getSignalIconSize(context))
     }
 
     @JvmStatic
     fun hasThemedSignalIcons(context: Context): Boolean {
-        val engine = ThemeEngine.getInstance(context) ?: return false
-        return engine.isTargetedResource(SIGNAL_4BAR_NAMES[0])
+        val resId = SIGNAL_4BAR_ICONS[0]
+        val name = context.resources.getResourceEntryName(resId)
+        return ThemeEngine.getInstance(context)?.isTargetedResource(name) == true ||
+            ThemedTileIcons.isOverlaid(context, resId)
     }
 
     @JvmStatic
     fun getThemedWifiIcon(context: Context, resId: Int): Drawable? {
-        val level = mapWifiResIdToLevel(context, resId)
-        if (level < 0) return null
-        val engine = ThemeEngine.getInstance(context) ?: return null
-        val d = engine.getSystemThemeIconDrawable(WIFI_ICON_NAMES[level]) ?: return null
+        val d = ThemedTileIcons.getDrawable(context, resId) ?: return null
         return scaleDrawable(context, d, getWifiIconSize(context))
     }
 
@@ -127,30 +122,6 @@ object ThemeIconController {
             fallback.run()
         }
         parentGroup.invalidate()
-    }
-
-    private fun mapWifiResIdToLevel(context: Context, resId: Int): Int {
-        if (resId == com.android.internal.R.drawable.ic_wifi_signal_0) return 0
-        if (resId == com.android.internal.R.drawable.ic_wifi_signal_1) return 1
-        if (resId == com.android.internal.R.drawable.ic_wifi_signal_2) return 2
-        if (resId == com.android.internal.R.drawable.ic_wifi_signal_3) return 3
-        if (resId == com.android.internal.R.drawable.ic_wifi_signal_4) return 4
-
-        if (wifiResIds == null) {
-            val res = context.resources
-            val pkg = context.packageName
-            wifiResIds = intArrayOf(
-                res.getIdentifier("ic_wifi_0", "drawable", pkg),
-                res.getIdentifier("ic_wifi_1", "drawable", pkg),
-                res.getIdentifier("ic_wifi_2", "drawable", pkg),
-                res.getIdentifier("ic_wifi_3", "drawable", pkg),
-            )
-        }
-        val ids = wifiResIds ?: return -1
-        for (i in ids.indices) {
-            if (ids[i] == resId) return i
-        }
-        return -1
     }
 
     private fun getSignalIconSize(context: Context): IconSize {

@@ -1496,6 +1496,17 @@
   <java-symbol type="drawable" name="ic_wifi_signal_2" />
   <java-symbol type="drawable" name="ic_wifi_signal_3" />
   <java-symbol type="drawable" name="ic_wifi_signal_4" />
+  <java-symbol type="drawable" name="ic_signal_cellular_0_4_bar" />
+  <java-symbol type="drawable" name="ic_signal_cellular_1_4_bar" />
+  <java-symbol type="drawable" name="ic_signal_cellular_2_4_bar" />
+  <java-symbol type="drawable" name="ic_signal_cellular_3_4_bar" />
+  <java-symbol type="drawable" name="ic_signal_cellular_4_4_bar" />
+  <java-symbol type="drawable" name="ic_signal_cellular_0_5_bar" />
+  <java-symbol type="drawable" name="ic_signal_cellular_1_5_bar" />
+  <java-symbol type="drawable" name="ic_signal_cellular_2_5_bar" />
+  <java-symbol type="drawable" name="ic_signal_cellular_3_5_bar" />
+  <java-symbol type="drawable" name="ic_signal_cellular_4_5_bar" />
+  <java-symbol type="drawable" name="ic_signal_cellular_5_5_bar" />
   <java-symbol type="drawable" name="ic_signal_wifi_transient_animation" />
   <java-symbol type="drawable" name="ic_hotspot_transient_animation" />
   <java-symbol type="drawable" name="ic_bluetooth_transient_animation" />

@@ -580,7 +580,8 @@ public abstract class QSTileImpl<TState extends State> implements QSTile, Lifecy
      */
     @SuppressLint("UseCompatLoadingForDrawables")
     public static Icon maybeLoadResourceIcon(int id, Context context) {
-        return new DrawableIconWithRes(context.getDrawable(id), id);
+        Drawable themed = ThemedTileIcons.getDrawable(context, id);
+        return new DrawableIconWithRes(themed != null ? themed : context.getDrawable(id), id);
     }
 
     @Override

@@ -183,7 +183,7 @@ private fun StackedMobileIconOverlay(
         )
     }
 
-    if (primaryDrawable == null) {
+    if (primaryDrawable == null || secondaryDrawable == null) {
         StackedMobileIconCanvas(viewModel, color, contentDescription, modifier)
         return
     }

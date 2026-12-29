@@ -38,7 +38,6 @@ import com.android.systemui.plugins.qs.QSTile.BooleanState
 import com.android.systemui.plugins.statusbar.StatusBarStateController
 import com.android.systemui.qs.QSHost
 import com.android.systemui.qs.QsEventLogger
-import com.android.systemui.qs.asQSTileIcon
 import com.android.systemui.qs.logging.QSLogger
 import com.android.systemui.qs.tileimpl.QSTileImpl
 import com.android.systemui.qs.tiles.base.domain.model.QSTileInput
@@ -137,11 +136,10 @@ constructor(
             this.state = tileState.activationState.legacyState
             value = this.state == Tile.STATE_ACTIVE
             icon =
-                tileState.icon?.asQSTileIcon()
-                    ?: maybeLoadResourceIcon(
-                        if (value) R.drawable.qs_flashlight_icon_on
-                        else R.drawable.qs_flashlight_icon_off
-                    )
+                maybeLoadResourceIcon(
+                    if (value) R.drawable.qs_flashlight_icon_on
+                    else R.drawable.qs_flashlight_icon_off
+                )
             label = tileLabel
             secondaryLabel = tileState.secondaryLabel
             contentDescription = tileState.contentDescription
