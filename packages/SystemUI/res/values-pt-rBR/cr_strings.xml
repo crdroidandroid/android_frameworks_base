@@ -33,7 +33,7 @@
     <string name="ax_dynamic_bar_stopwatch">Cronômetro</string>
     <string name="ax_dynamic_bar_alarm">Alarme</string>
     <string name="ax_dynamic_bar_flashlight">Lanterna</string>
-    <string name="ax_dynamic_bar_hotspot">Hotspot</string>
+    <string name="ax_dynamic_bar_hotspot">Ponto de acesso Wi-Fi</string>
     <string name="ax_dynamic_bar_hotspot_active">Hotspot Active</string>
     <string name="ax_dynamic_bar_vpn_active">VPN ativa</string>
     <string name="ax_dynamic_bar_screen_recording">Gravador de Tela</string>
