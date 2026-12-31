@@ -51,6 +51,9 @@ import kotlin.math.roundToInt
 
 private const val TAG = "DialogTransitionAnimator"
 
+/** Exit animation progress from which the dialog looks like its source. */
+private const val EXIT_SETTLING_PROGRESS = 0.9f
+
 /**
  * A class that allows dialogs to be started in a seamless way from a view that is transforming
  * nicely into the starting dialog.
@@ -556,6 +559,14 @@ constructor(
     }
 
     /**
+     * End the exit animations that are almost done. To be called when the sources move, as the copy
+     * drawn in the dialog window doesn't follow them.
+     */
+    fun finishSettlingExitAnimations() {
+        openedDialogs.forEach { it.finishSettlingExitAnimation() }
+    }
+
+    /**
      * Dismiss [dialog]. If it was launched from another dialog using this animator, also dismiss
      * the stack of dialogs and simply fade out [dialog].
      */
@@ -661,6 +672,8 @@ class AnimatedDialog(
 
     /** Whether we are currently dismissing/hiding the dialog by animating into its source. */
     private var isDismissing = false
+
+    private var exitProgress = 0f
 
     private var dismissRequested = false
     var exitAnimationDisabled = false
@@ -935,6 +948,12 @@ class AnimatedDialog(
         )
     }
 
+    fun finishSettlingExitAnimation() {
+        if (isDismissing && exitProgress >= EXIT_SETTLING_PROGRESS) {
+            animation?.cancel()
+        }
+    }
+
     fun isDialogDismissing(): Boolean {
         return isDismissing
     }
@@ -1122,6 +1141,7 @@ class AnimatedDialog(
                     progress: Float,
                     linearProgress: Float,
                 ) {
+                    if (isDismissing) exitProgress = progress
                     startController.onTransitionAnimationProgress(state, progress, linearProgress)
 
                     // The end view is visible only iff the starting view is not visible.

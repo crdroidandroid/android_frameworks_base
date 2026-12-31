@@ -116,6 +116,7 @@ import com.android.compose.theme.PlatformTheme
 import com.android.systemui.Dumpable
 import com.android.systemui.Flags
 import com.android.systemui.Flags.notificationShadeBlur
+import com.android.systemui.animation.DialogTransitionAnimator
 import com.android.systemui.brightness.ui.compose.BrightnessSliderContainer
 import com.android.systemui.brightness.ui.compose.ContainerColors
 import com.android.systemui.compose.modifiers.sysUiResTagContainer
@@ -187,6 +188,7 @@ constructor(
     private val dumpManager: DumpManager,
     @Background private val backgroundDispatcher: CoroutineDispatcher,
     @ShadeDisplayAware private val configurationController: ConfigurationController,
+    private val dialogTransitionAnimator: DialogTransitionAnimator,
 ) : LifecycleFragment(), QS, Dumpable {
 
     private val scrollListener = MutableStateFlow<QS.ScrollListener?>(null)
@@ -197,6 +199,9 @@ constructor(
     private val qsContainerController = MutableStateFlow<QSContainerController?>(null)
 
     private lateinit var viewModel: QSFragmentComposeViewModel
+
+    private var lastQsExpansion = 0f
+    private var lastPanelExpansion = 0f
 
     private val qqsVisible = MutableStateFlow(false)
     private val qqsPositionOnRoot = Rect()
@@ -526,6 +531,13 @@ constructor(
         headerTranslation: Float,
         squishinessFraction: Float,
     ) {
+        if (
+            lastQsExpansion != qsExpansionFraction || lastPanelExpansion != panelExpansionFraction
+        ) {
+            lastQsExpansion = qsExpansionFraction
+            lastPanelExpansion = panelExpansionFraction
+            dialogTransitionAnimator.finishSettlingExitAnimations()
+        }
         viewModel.setQsExpansionValue(qsExpansionFraction)
         viewModel.panelExpansionFraction = panelExpansionFraction
         viewModel.squishinessFraction = squishinessFraction
