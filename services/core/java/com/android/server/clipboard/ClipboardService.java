@@ -620,13 +620,13 @@ public class ClipboardService extends SystemService {
                 @UserIdInt int userId, int intendingUid, int intendingDeviceId) {
             final long oldIdentity = Binder.clearCallingIdentity();
             try {
+                Pair<Integer, Integer> userIdDeviceId = new Pair<>(userId, intendingDeviceId);
+                mClipboardClearHandler.removeEqualMessages(ClipboardClearHandler.MSG_CLEAR,
+                        userIdDeviceId);
                 // Profiles follow their parent user
                 final int settingsUserId = mUmInternal.getProfileParentId(
                         UserHandle.getUserId(intendingUid));
                 if (isAutoClearEnabled(settingsUserId)) {
-                    Pair<Integer, Integer> userIdDeviceId = new Pair<>(userId, intendingDeviceId);
-                    mClipboardClearHandler.removeEqualMessages(ClipboardClearHandler.MSG_CLEAR,
-                            userIdDeviceId);
                     Message clearMessage =
                             Message.obtain(
                                     mClipboardClearHandler,
