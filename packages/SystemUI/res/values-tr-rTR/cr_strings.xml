@@ -204,7 +204,7 @@
     <string name="screenshot_lens_label">Lens</string>
     <!-- Per-app volume panel -->
     <string name="app_volume">Uygulama ses düzeyi</string>
-    <string name="app_volume_no_active_apps">No active audio playback</string>
+    <string name="app_volume_no_active_apps">Aktif ses oynatma yok</string>
     <!-- Sound QS Tile -->
     <string name="quick_settings_sound_label">Ses</string>
     <string name="quick_settings_sound_ring">Zil sesi</string>
